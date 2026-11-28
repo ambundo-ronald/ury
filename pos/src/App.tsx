@@ -3,7 +3,7 @@ import AppLayout from './components/AppLayout';
 import Orders from './pages/Orders';
 import POS from './pages/POS';
 import Table from './pages/Table';
-import Dashboard from './pages/Dashboard';
+import { DashboardRoute, HomeRedirect } from './components/DashboardRoute';
 import Settings from './pages/Settings';
 import AuthGuard from './components/AuthGuard';
 import POSOpeningProvider from './components/POSOpeningProvider';
@@ -48,8 +48,8 @@ function App() {
             <Router basename="/pos">
               <Routes>
                 <Route element={<AppLayout />}>
-                  <Route index element={<Navigate to="/dashboard" replace />} />
-                  <Route path="/dashboard" element={<Dashboard />} />
+                  <Route index element={<HomeRedirect />} />
+                  <Route path="/dashboard" element={<DashboardRoute />} />
                   <Route path="/pos" element={<POS />} />
                   <Route path="/tables" element={<Table />} />
                   <Route path="/orders" element={<Orders />} />

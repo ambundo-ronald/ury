@@ -70,6 +70,8 @@ export interface ServerPOSCapabilities {
   canAccessOtherCaptainsTables: boolean;
   canTransferCaptain: boolean;
   canSettlePayment: boolean;
+  /** Cashiers and above; waiters see POS, Tables and Orders only. */
+  canViewDashboard?: boolean;
   canApplyDiscount: boolean;
   canOpenPOS: boolean;
   canClosePOS: boolean;

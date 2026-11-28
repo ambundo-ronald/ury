@@ -6,11 +6,13 @@ URY has four roles. Each level can do everything the level below it can.
 
 | Role | Shown as | Can do |
 |---|---|---|
-| URY Captain | Waiter | Take orders on their own tables, print the bill |
-| URY Cashier | Cashier | + take payment, open and close the till, transfer tables, see every table |
+| URY Captain | Waiter | Take orders on their own tables, print the bill. The POS shows them POS, Tables and Orders only: no Dashboard, no Payment |
+| URY Cashier | Cashier | + take payment, open and close the till, transfer tables, see every table, the Dashboard |
 | URY Manager | Manager | + cancel orders and remove items already sent to the kitchen without approval, close another cashier's shift, reports, staff and PINs |
 | URY Admin | Admin | + restaurant setup, and everything in the Desk |
 
+- Taking payment and the Dashboard's figures are checked on the server too,
+  not only hidden on screen: a waiter's request is refused.
 - Waiters and cashiers have **no Desk access**. After logging in they go
   straight to the POS: cashiers to `/pos`, waiters to `/pos/order`.
 - Managers and admins keep the Desk, for example to reconcile M-Pesa and bank

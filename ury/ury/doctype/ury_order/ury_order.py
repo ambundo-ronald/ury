@@ -2023,6 +2023,10 @@ def _validate_additional_discount(additional_discount, pos_profile):
 # Method for URY POS
 @frappe.whitelist()
 def make_invoice(customer, payments, cashier, pos_profile,owner, additionalDiscount=None, table=None, invoice=None):
+    # Waiters never take payment (see ury.ury.roles).
+    from ury.ury import roles as ury_roles
+
+    ury_roles.require_payment_permission(pos_profile)
     additionalDiscount = _validate_additional_discount(additionalDiscount, pos_profile)
 
     order_type =  invoice_name = frappe.get_value("POS Invoice",invoice , "order_type")

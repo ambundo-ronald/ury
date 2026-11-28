@@ -112,11 +112,31 @@ def check_can_assign(role, user=None):
 		)
 
 
+def can_settle_payment(pos_profile=None, user=None) -> bool:
+	"""Take payment on an order: cashiers and above (or a role the POS Profile allows to bill)."""
+	return can_bill(_roles(None, user), pos_profile) or level(None, user) >= CASHIER
+
+
+def require_payment_permission(pos_profile=None):
+	if not can_settle_payment(pos_profile):
+		frappe.throw(frappe._("Only a cashier or manager can take payment."), frappe.PermissionError)
+
+
+def can_view_dashboard(user=None) -> bool:
+	"""The POS dashboard shows the day's takings: cashiers and above."""
+	return level(None, user) >= CASHIER
+
+
+def require_dashboard_permission():
+	if not can_view_dashboard():
+		frappe.throw(frappe._("Only a cashier or manager can see the dashboard."), frappe.PermissionError)
+
+
 def pos_capabilities(pos_profile=None, user=None) -> dict:
 	"""What the POS should offer this user. Server checks use the same rules."""
 	roles = _roles(None, user)
 	user_level = level(None, user)
-	billing = can_bill(roles, pos_profile) or user_level >= CASHIER
+	billing = can_settle_payment(pos_profile, user)
 	return {
 		"level": user_level,
 		"role_label": next(
@@ -127,6 +147,7 @@ def pos_capabilities(pos_profile=None, user=None) -> dict:
 		"canAccessOtherCaptainsTables": can_manage_tables(roles, pos_profile) or billing,
 		"canTransferCaptain": can_manage_tables(roles, pos_profile),
 		"canSettlePayment": billing,
+		"canViewDashboard": user_level >= CASHIER,
 		"canApplyDiscount": billing,
 		"canOpenPOS": user_level >= CASHIER,
 		"canClosePOS": user_level >= CASHIER,
