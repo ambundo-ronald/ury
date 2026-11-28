@@ -166,6 +166,7 @@
     "closing_for": "Vous clôturez le service ouvert par {{user}}."
   },
   "customer": {
+    "default_placeholder": "{{name}} (par défaut) - rechercher pour changer",
     "search_placeholder": "Rechercher un client...",
     "type_to_search": "Tapez pour rechercher...",
     "no_customers_found": "Aucun client trouvé",

@@ -193,6 +193,7 @@
     "incomplete_error": "All mandatory items must be checked before this checklist can be completed."
   },
   "customer": {
+    "default_placeholder": "{{name}} (default) - search to change",
     "search_placeholder": "Search customer...",
     "type_to_search": "Please type to search...",
     "no_customers_found": "No customers found",

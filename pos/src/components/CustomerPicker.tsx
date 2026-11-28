@@ -10,6 +10,8 @@ export interface CustomerPickerProps {
   value: Customer | null;
   onChange: (customer: Customer | null) => void;
   disabled?: boolean;
+  /** Customer the order gets if none is picked; shown so nobody has to pick one. */
+  defaultCustomer?: string | null;
 }
 
 function NewCustomerForm({
@@ -153,7 +155,7 @@ function NewCustomerForm({
   );
 }
 
-export function CustomerPicker({ value, onChange, disabled }: CustomerPickerProps) {
+export function CustomerPicker({ value, onChange, disabled, defaultCustomer }: CustomerPickerProps) {
   const [showNewCustomerForm, setShowNewCustomerForm] = useState(false);
   const [isCreatingCustomer, setIsCreatingCustomer] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
@@ -253,7 +255,7 @@ export function CustomerPicker({ value, onChange, disabled }: CustomerPickerProp
             onFocus={() => setIsOpen(true)}
             onBlur={() => setTimeout(() => setIsOpen(false), 100)}
             onKeyDown={handleKeyDown}
-            placeholder={t('customer.search_placeholder')}
+            placeholder={defaultCustomer ? t('customer.default_placeholder', { name: defaultCustomer }) : t('customer.search_placeholder')}
             className="h-10 w-full rounded-lg border border-gray-200 px-4 py-2 text-sm font-medium text-gray-700 shadow-sm focus:outline-none focus:ring-2 focus:ring-primary-500"
             autoComplete="off"
           />
