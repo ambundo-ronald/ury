@@ -257,6 +257,20 @@ def _backfill_split_groups(invoices):
             inv["custom_split_group"] = parent_group_map.get(inv["custom_split_from"])
 
 
+def _add_staff_names(invoices):
+    """Waiter and cashier display names, so staff spot their orders at a glance."""
+    users = {u for inv in invoices for u in (inv.get("waiter"), inv.get("cashier")) if u}
+    if not users:
+        return invoices
+    names = dict(
+        frappe.get_all("User", filters={"name": ["in", list(users)]}, fields=["name", "full_name"], as_list=True)
+    )
+    for inv in invoices:
+        inv["waiter_name"] = names.get(inv.get("waiter")) or inv.get("waiter")
+        inv["cashier_name"] = names.get(inv.get("cashier")) or inv.get("cashier")
+    return invoices
+
+
 def _enrich_split_group_meta(invoices):
     if not invoices:
         return invoices
@@ -493,7 +507,7 @@ def getInvoiceForCashier(status, cashier, limit, limit_start):
             updatedlist.pop()
     else:
             next = False   
-    return  { "data":updatedlist,"next":next}
+    return  { "data":_add_staff_names(updatedlist),"next":next}
 
 
 
@@ -593,7 +607,7 @@ def getPosInvoice(status, limit, limit_start):
             updatedlist.pop()
     else:
             next = False
-    updatedlist = _enrich_split_group_meta(updatedlist)
+    updatedlist = _add_staff_names(_enrich_split_group_meta(updatedlist))
     return  { "data":updatedlist,"next":next}
 
 
@@ -656,7 +670,7 @@ def searchPosInvoice(query,status):
         ],
         limit_page_length=10 
     )
-    pos_invoices = _enrich_split_group_meta(pos_invoices)
+    pos_invoices = _add_staff_names(_enrich_split_group_meta(pos_invoices))
     
     return {"data": pos_invoices, "next": len(pos_invoices) == 10}
     

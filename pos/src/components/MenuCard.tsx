@@ -60,7 +60,7 @@ const MenuCard: FC<MenuCardProps> = ({
       <div className="flex-1 p-3 flex flex-col">
         {/* Name section - the whole name, wrapped (long names make the card taller) */}
         <div className="">
-          <h3 className="font-medium text-gray-900 text-sm leading-5 break-words hyphens-auto" title={name}>
+          <h3 className="font-medium text-primary text-sm leading-5 break-words hyphens-auto" title={name}>
             {name}
           </h3>
         </div>
@@ -74,7 +74,7 @@ const MenuCard: FC<MenuCardProps> = ({
 
         {/* Price section - pushed to bottom */}
         <div className="mt-auto pt-2">
-          <span className="text-sm font-semibold text-gray-900 tabular-nums">
+          <span className="text-sm font-semibold text-primary tabular-nums">
             {formatCurrency(price)}
           </span>
         </div>

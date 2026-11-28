@@ -33,6 +33,8 @@ import {
 } from '../lib/invoice-api';
 import { formatMergedTableLabel } from '../lib/table-utils';
 import { t } from '../i18n';
+import { ViewToggle } from '../components/ViewToggle';
+import { useViewMode } from '../lib/view-mode';
 
 function getOrderTableLabel(order: Pick<POSInvoice, 'restaurant_table' | 'custom_merged_tables'>) {
   if (!order.restaurant_table) return null;
@@ -73,6 +75,7 @@ export default function Orders() {
   } = useRootStore();
 
   const posStore = usePOSStore();
+  const [ordersView, setOrdersView] = useViewMode('orders');
   const { withApproval } = useManagerApproval();
   const navigate = useNavigate();
   const mounted = useRef(false);
@@ -390,6 +393,9 @@ export default function Orders() {
       {/* Middle Section - Order Cards */}
       <div className="flex-1 flex flex-col h-screen overflow-hidden pe-96">
         <div className="flex-1 overflow-y-auto bg-gray-50 p-4 pb-40">
+          <div className="mb-3 flex justify-end max-w-screen-xl mx-auto">
+            <ViewToggle value={ordersView} onChange={setOrdersView} />
+          </div>
           {orderLoading ? (
             <div className="flex items-center justify-center h-full">
               <Spinner  message={t('common.loading')} />
@@ -399,13 +405,70 @@ export default function Orders() {
               <p className="text-gray-500">{t('orders.no_orders_found')}</p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 max-w-screen-xl mx-auto">
+            <div
+              className={
+                ordersView === 'list'
+                  ? 'max-w-screen-xl mx-auto overflow-hidden rounded-lg border border-gray-200 bg-white'
+                  : 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 max-w-screen-xl mx-auto'
+              }
+            >
               {orders.map((order) => {
                 const splitBill = isSplitBill(order);
                 const mergedBill = isMergedBill(order);
                 const cardTotal = mergedBill
                   ? order.rounded_total + Math.round(order.custom_merged_total ?? 0)
                   : order.rounded_total;
+                const tableLabel = getOrderTableLabel(order);
+                const typeLabel = `${tableLabel ? `Table ${tableLabel} • ` : ''}${t(`order_types.${order.order_type.toLowerCase().replace(/ /g, '_')}`)}`;
+                const staff = (
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-gray-600">
+                    {order.waiter_name && (
+                      <span className="inline-flex items-center gap-1" title={t('orders.waiter')}>
+                        <User className="h-3.5 w-3.5" />
+                        <span className="text-gray-500">{t('orders.waiter')}:</span>
+                        <span className="font-medium text-gray-800">{order.waiter_name}</span>
+                      </span>
+                    )}
+                    {order.cashier_name && (
+                      <span className="inline-flex items-center gap-1" title={t('orders.cashier')}>
+                        <UserCheck className="h-3.5 w-3.5" />
+                        <span className="text-gray-500">{t('orders.cashier')}:</span>
+                        <span className="font-medium text-gray-800">{order.cashier_name}</span>
+                      </span>
+                    )}
+                  </div>
+                );
+
+                if (ordersView === 'list') {
+                  return (
+                    <div
+                      key={order.name}
+                      onClick={() => handleOrderClick(order)}
+                      className={`grid cursor-pointer grid-cols-[minmax(0,1.1fr)_minmax(0,1.2fr)_minmax(0,1.4fr)_auto_auto] items-center gap-4 border-b border-gray-200 px-4 py-3 last:border-b-0 hover:bg-gray-50 ${
+                        selectedOrder?.name === order.name ? 'bg-primary-50' : ''
+                      } ${splitBill || mergedBill ? 'border-s-4 border-s-primary-500' : ''}`}
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold text-primary" title={order.name}>{order.name}</p>
+                        <p className="truncate text-xs text-gray-500">{typeLabel}</p>
+                      </div>
+                      <div className="min-w-0">
+                        <p className="truncate text-sm text-gray-900">{order.customer}</p>
+                        <p className="flex items-center gap-1 text-xs text-gray-500">
+                          <Clock className="h-3.5 w-3.5" />
+                          {formatDateTime(order.posting_date, order.posting_time)}
+                        </p>
+                      </div>
+                      <div className="min-w-0">{staff}</div>
+                      <Badge variant={getBadgeVariant(order.status)}>
+                        {t(`order_status_types.${order.status.toLowerCase().replace(/ /g, '_')}`)}
+                      </Badge>
+                      <span className="text-end text-sm font-semibold tabular-nums text-primary">
+                        {formatCurrency(cardTotal)}
+                      </span>
+                    </div>
+                  );
+                }
 
                 return (
                 <Card 
@@ -418,7 +481,7 @@ export default function Orders() {
                   <CardContent className="p-0 flex flex-col h-full">
                     <div className="p-3 bg-gray-50 border-b">
                     <div className="mb-1 flex items-center justify-between gap-2">
-                      <h3 className="font-medium text-gray-900 text-sm truncate" title={order.name}>
+                      <h3 className="font-semibold text-primary text-sm truncate" title={order.name}>
                         {order.name}
                       </h3>
                       <div className="flex shrink-0 items-center gap-1">
@@ -484,9 +547,11 @@ export default function Orders() {
                         <span>{formatDateTime(order.posting_date, order.posting_time)}</span>
                       </div>
 
+                      <div className="mt-1">{staff}</div>
+
                       {/* Total - pushed to bottom like MenuCard */}
                       <div className="mt-auto pt-2">
-                        <span className="text-sm font-semibold text-gray-900 tabular-nums">
+                        <span className="text-sm font-semibold text-primary tabular-nums">
                           {formatCurrency(cardTotal)}
                         </span>
                       </div>

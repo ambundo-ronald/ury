@@ -5,6 +5,9 @@ import type { Filter } from 'frappe-js-sdk/lib/db/types';
 
 export interface POSInvoice {
   name: string;
+  /** Display names of the waiter and cashier (from the server). */
+  waiter_name?: string;
+  cashier_name?: string;
   invoice_printed: number;
   grand_total: number;
   restaurant_table: string | null;

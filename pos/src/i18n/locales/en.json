@@ -268,6 +268,8 @@
     "order_moved_to_draft": "Order moved to Draft after printing."
   },
   "orders": {
+    "waiter": "Waiter",
+    "cashier": "Cashier",
     "no_orders_found": "No orders found",
     "click_to_view": "Click on any order card to view its details",
     "status_title": "Order Status",
@@ -427,7 +429,7 @@
     "aggregators": "Aggregators"
   },
   "order_status_types": {
-    "draft": "Draft",
+    "draft": "Pending",
     "unbilled": "Unbilled",
     "recently_paid": "Recently Paid",
     "paid": "Paid",
@@ -482,5 +484,15 @@
     "send_failed": "Could not send the M-Pesa prompt.",
     "check_again": "Check again",
     "remove": "Remove"
+  },
+  "view": {
+    "label": "View",
+    "cards": "Cards",
+    "list": "List"
+  },
+  "theme": {
+    "label": "Theme",
+    "light": "Light",
+    "dark": "Dark"
   }
 }

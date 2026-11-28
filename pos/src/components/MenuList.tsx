@@ -1,15 +1,18 @@
 import { useEffect, useMemo } from 'react';
 import { usePOSStore } from '../store/pos-store';
 import MenuCard from './MenuCard';
+import MenuRow from './MenuRow';
+import type { ViewMode } from '../lib/view-mode';
 import { Spinner } from '@ury/ui';
 import { cn } from '@ury/ui';
 import { t } from '../i18n';
 
 interface MenuListProps {
   onItemClick: (item: any) => void;
+  view?: ViewMode;
 }
 
-const MenuList: React.FC<MenuListProps> = ({ onItemClick }) => {
+const MenuList: React.FC<MenuListProps> = ({ onItemClick, view = 'cards' }) => {
   const {
     menuItems,
     menuLoading,
@@ -62,6 +65,23 @@ const MenuList: React.FC<MenuListProps> = ({ onItemClick }) => {
               <p className="text-lg font-medium">{t('common.no_items_found')}</p>
               <p className="text-sm mt-2">{t('common.try_adjusting_filters')}</p>
             </div>
+          </div>
+        ) : view === 'list' ? (
+          <div className={cn(
+            "flex flex-col gap-2",
+            isInteractionDisabled && "opacity-50 pointer-events-none"
+          )}>
+            {filteredItems.map((item) => (
+              <MenuRow
+                key={item.id}
+                name={item.name}
+                price={item.price}
+                item_image={item.image}
+                course={item.course_label || item.course}
+                onClick={() => onItemClick(item)}
+                disabled={isInteractionDisabled}
+              />
+            ))}
           </div>
         ) : (
           <div className={cn(
