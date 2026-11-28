@@ -90,6 +90,53 @@ class TestLevels(RolesTestCase):
 		self.assertTrue(manager["isManager"])
 
 
+class TestWaiterScreens(RolesTestCase):
+	"""Waiters see POS, Tables and Orders: no dashboard, no payment."""
+
+	def test_dashboard_is_for_cashiers_and_above(self):
+		waiter = roles.pos_capabilities(profile(), make_user("waiter", "URY Captain"))
+		cashier = roles.pos_capabilities(profile(), make_user("cashier", "URY Cashier"))
+		manager = roles.pos_capabilities(profile(), make_user("manager", "URY Manager"))
+		self.assertFalse(waiter["canViewDashboard"])
+		self.assertTrue(cashier["canViewDashboard"])
+		self.assertTrue(manager["canViewDashboard"])
+
+	def test_dashboard_data_refuses_a_waiter(self):
+		from ury.ury.api import ury_dashboard, ury_service_line
+
+		frappe.set_user(make_user("waiter", "URY Captain"))
+		for call in (
+			ury_dashboard.get_dashboard_stats,
+			ury_dashboard.get_needs_attention,
+			ury_dashboard.get_shift_metrics,
+			ury_dashboard.get_baseline,
+			ury_dashboard.get_floor_load,
+			ury_service_line.get_service_line,
+			ury_service_line.get_running_low,
+		):
+			with self.subTest(call=call.__name__), self.assertRaises(frappe.PermissionError):
+				call()
+
+	def test_dashboard_data_answers_a_cashier(self):
+		from ury.ury.api import ury_dashboard
+
+		frappe.set_user(make_user("cashier", "URY Cashier"))
+		self.assertIsNotNone(ury_dashboard.get_dashboard_stats())
+
+	def test_a_waiter_cannot_take_payment(self):
+		from ury.ury.doctype.ury_order.ury_order import make_invoice
+
+		frappe.set_user(make_user("waiter", "URY Captain"))
+		with self.assertRaises(frappe.PermissionError):
+			make_invoice(customer="Anyone", payments="[]", cashier=None, pos_profile=None, owner=None, invoice="ANY")
+
+	def test_a_billing_role_on_the_profile_may_take_payment(self):
+		waiter = make_user("waiter", "URY Captain")
+		self.assertFalse(roles.can_settle_payment(profile(), waiter))
+		self.assertTrue(roles.can_settle_payment(profile(billing=["URY Captain"]), waiter))
+		self.assertTrue(roles.can_settle_payment(profile(), make_user("cashier", "URY Cashier")))
+
+
 class TestWhoMayGiveRoles(RolesTestCase):
 	def test_assignable_roles(self):
 		self.assertEqual(roles.assignable_roles(make_user("waiter", "URY Captain")), [])

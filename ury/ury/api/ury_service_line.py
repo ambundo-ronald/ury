@@ -3,9 +3,17 @@ import frappe
 from frappe.query_builder.functions import Sum
 from frappe.utils import get_datetime, add_to_date, flt, today
 
+from ury.ury import roles
+
+
+def _require_dashboard():
+	"""The day's takings and stock: cashiers and managers, never waiters."""
+	roles.require_dashboard_permission()
+
 
 @frappe.whitelist(methods=["GET"])
 def get_service_line(branch=None):
+	_require_dashboard()
 	cache_key = f"ury_dashboard_service_line:{branch}"
 	cached = frappe.cache().get_value(cache_key)
 	if cached:
@@ -68,6 +76,7 @@ def get_service_line(branch=None):
 
 @frappe.whitelist(methods=["GET"])
 def get_running_low(branch=None):
+	_require_dashboard()
 	cache_key = f"ury_dashboard_running_low:{branch}"
 	cached = frappe.cache().get_value(cache_key)
 	if cached:

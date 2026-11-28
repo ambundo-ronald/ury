@@ -362,9 +362,8 @@ export const usePOSStore = create<POSStore>((set, get) => ({
         const profile = JSON.parse(cached);
         get().setCurrency(profile.currency);
         set({ posProfile: profile, profileLoading: false });
-        if (!storage.getItem('currencySymbol')) {
-          await get().fetchCurrencySymbol();
-        }
+        // Always ask: the site's symbol may have changed since it was cached.
+        await get().fetchCurrencySymbol();
         return;
       }
 
@@ -375,9 +374,8 @@ export const usePOSStore = create<POSStore>((set, get) => ({
       get().setCurrency(combinedProfile.currency);
       set({ posProfile: combinedProfile, profileLoading: false });
       
-      if (!storage.getItem('currencySymbol')) {
-        await get().fetchCurrencySymbol();
-      }
+      // Always ask: the site's symbol may have changed since it was cached.
+      await get().fetchCurrencySymbol();
     } catch (error) {
       console.error('Error fetching POS profile:', error);
       set({ 
