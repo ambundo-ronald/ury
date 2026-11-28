@@ -55,7 +55,7 @@ const OrderStatusSidebar = ({
                 )}
                 <div className="flex items-center gap-3 ms-1">
                   <FileText className="w-4 h-4 text-gray-500" />
-                  <span>{t(`order_status_types.${status.value.toLowerCase().replace(/ /g, '_')}`)}</span>
+                  <span>{status.value === 'Paid' ? t('order_status_types.paid_all') : t(`order_status_types.${status.value.toLowerCase().replace(/ /g, '_')}`)}</span>
                 </div>
               </Button>
             ))}

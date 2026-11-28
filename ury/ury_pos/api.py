@@ -258,8 +258,8 @@ def _backfill_split_groups(invoices):
 
 
 def _add_staff_names(invoices):
-    """Waiter and cashier display names, so staff spot their orders at a glance."""
-    users = {u for inv in invoices for u in (inv.get("waiter"), inv.get("cashier")) if u}
+    """The waiter's display name, so staff spot their orders at a glance."""
+    users = {inv.get("waiter") for inv in invoices if inv.get("waiter")}
     if not users:
         return invoices
     names = dict(
@@ -267,7 +267,6 @@ def _add_staff_names(invoices):
     )
     for inv in invoices:
         inv["waiter_name"] = names.get(inv.get("waiter")) or inv.get("waiter")
-        inv["cashier_name"] = names.get(inv.get("cashier")) or inv.get("cashier")
     return invoices
 
 
@@ -502,7 +501,7 @@ def getInvoiceForCashier(status, cashier, limit, limit_start):
         )
 
         updatedlist.extend(invoices)
-    if len(updatedlist) == limit and status != "Recently Paid":
+    if len(updatedlist) == limit:
             next = True
             updatedlist.pop()
     else:
@@ -602,7 +601,7 @@ def getPosInvoice(status, limit, limit_start):
         )
 
         updatedlist.extend(invoices)
-    if len(updatedlist) == limit and status != "Recently Paid":
+    if len(updatedlist) == limit:
             next = True
             updatedlist.pop()
     else:

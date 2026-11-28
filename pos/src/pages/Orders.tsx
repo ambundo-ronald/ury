@@ -429,13 +429,6 @@ export default function Orders() {
                         <span className="font-medium text-gray-800">{order.waiter_name}</span>
                       </span>
                     )}
-                    {order.cashier_name && (
-                      <span className="inline-flex items-center gap-1" title={t('orders.cashier')}>
-                        <UserCheck className="h-3.5 w-3.5" />
-                        <span className="text-gray-500">{t('orders.cashier')}:</span>
-                        <span className="font-medium text-gray-800">{order.cashier_name}</span>
-                      </span>
-                    )}
                   </div>
                 );
 

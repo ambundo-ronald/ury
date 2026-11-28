@@ -59,6 +59,8 @@ export interface PosProfileCombined {
   custom_dine_in_customer?: string | null;
   custom_take_away_customer?: string | null;
   custom_delivery_customer?: string | null;
+  /** POS Profile: print the receipt as soon as payment is taken. */
+  print_receipt_on_order_complete?: number;
   view_all_status?: number;
   custom_daily_pos_close?: number;
   remove_items?: number;
