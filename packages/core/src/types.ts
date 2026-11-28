@@ -55,8 +55,7 @@ export interface PosProfileCombined {
   edit_order_type?: number;
   /** Computed by the server (ury.ury.roles.pos_capabilities). */
   capabilities?: ServerPOSCapabilities;
-  /** Default customer for orders without one: per order type, then the profile's. */
-  customer?: string | null;
+  /** Default customer per order type for orders without one; else `customer`. */
   custom_dine_in_customer?: string | null;
   custom_take_away_customer?: string | null;
   custom_delivery_customer?: string | null;
