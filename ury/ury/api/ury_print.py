@@ -30,6 +30,9 @@ def network_printing(
 
     from ury.ury.printing import queue
 
+    # Marking a bill printed (below) keeps the order's `modified`: printing is
+    # not an edit, and the POS refuses the next change to an order whose
+    # `modified` moved ("This order has been modified").
     if queue.agent_for_printer(printer_setting):
         # A PC at the restaurant prints it; the POS gets an alert if it fails.
         queue.send(
@@ -48,7 +51,7 @@ def network_printing(
             restaurant_table, invoice_printed = frappe.db.get_value(
                 "POS Invoice", name, ["restaurant_table", "invoice_printed"]
             )
-            frappe.db.set_value("POS Invoice", name, "invoice_printed", 1)
+            frappe.db.set_value("POS Invoice", name, "invoice_printed", 1, update_modified=False)
             if restaurant_table and invoice_printed == 0:
                 release_merge_cluster_tables(restaurant_table)
         return "Success"
@@ -92,10 +95,10 @@ def network_printing(
                 )
 
                 if restaurant_table and invoice_printed == 0:
-                    frappe.db.set_value("POS Invoice", name, "invoice_printed", 1)
+                    frappe.db.set_value("POS Invoice", name, "invoice_printed", 1, update_modified=False)
                     release_merge_cluster_tables(restaurant_table)
                 else:
-                    frappe.db.set_value("POS Invoice", name, "invoice_printed", 1)
+                    frappe.db.set_value("POS Invoice", name, "invoice_printed", 1, update_modified=False)
 
                 return "Success"
             finally:
@@ -217,7 +220,7 @@ def print_pos_page(doctype, name, print_format):
     invoice_printed = frappe.db.get_value("POS Invoice", name, "invoice_printed")
 
     if invoice_printed == 0:
-        frappe.db.set_value("POS Invoice", name, "invoice_printed", 1)
+        frappe.db.set_value("POS Invoice", name, "invoice_printed", 1, update_modified=False)
 
         if restaurant_table:
             release_merge_cluster_tables(restaurant_table)
