@@ -47,36 +47,76 @@ function renderStatus(status) {
 }
 
 let escposPrinters = [];
+let printerNames = [];
 
-function renderEscpos() {
-  const name = $('printers').value;
-  $('escpos').disabled = !name;
-  $('escpos').checked = Boolean(name) && escposPrinters.includes(name);
+/** Every Windows printer on its own line, with its own ESC/POS tick and Test print. */
+function renderPrinters() {
+  const list = $('printer-list');
+  list.innerHTML = '';
+  if (!printerNames.length) {
+    const empty = document.createElement('div');
+    empty.className = 'msg';
+    empty.textContent = 'No printers installed in Windows.';
+    list.appendChild(empty);
+    return;
+  }
+  for (const name of printerNames) {
+    const row = document.createElement('div');
+    row.className = 'printer';
+
+    const label = document.createElement('div');
+    label.className = 'name';
+    label.textContent = name;
+
+    const check = document.createElement('label');
+    check.className = 'check';
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.checked = escposPrinters.includes(name);
+    box.addEventListener('change', () => setEscpos(name, box));
+    check.append(box, document.createTextNode(' ESC/POS'));
+
+    const test = document.createElement('button');
+    test.textContent = 'Test print';
+    test.addEventListener('click', () => testPrint(name, test));
+
+    row.append(label, check, test);
+    list.appendChild(row);
+  }
+}
+
+async function setEscpos(name, box) {
+  try {
+    escposPrinters = await window.ury.setEscpos(name, box.checked);
+    showResult($('test-result'), true, box.checked
+      ? `${name}: tickets go straight to the printer (ESC/POS). Use Test print to check.`
+      : `${name}: prints through its Windows driver again.`);
+  } catch (error) {
+    box.checked = !box.checked;
+    showResult($('test-result'), false, cleanError(error));
+  }
+}
+
+async function testPrint(name, button) {
+  button.disabled = true;
+  try {
+    await window.ury.testPrint(name);
+    showResult($('test-result'), true, `Sent a test page to ${name}.`);
+  } catch (error) {
+    showResult($('test-result'), false, `${name}: ${cleanError(error)}`);
+  } finally {
+    button.disabled = false;
+  }
 }
 
 async function loadPrinters() {
-  const select = $('printers');
-  select.innerHTML = '';
   try {
-    const names = await window.ury.listPrinters();
-    for (const name of names) {
-      const option = document.createElement('option');
-      option.value = option.textContent = name;
-      select.appendChild(option);
-    }
-    // Show a receipt printer first if one is already set to ESC/POS.
-    const direct = names.find((name) => escposPrinters.includes(name));
-    if (direct) select.value = direct;
-    if (!names.length) {
-      const option = document.createElement('option');
-      option.textContent = 'No printers installed in Windows';
-      option.value = '';
-      select.appendChild(option);
-    }
+    printerNames = await window.ury.listPrinters();
   } catch (error) {
+    printerNames = [];
     showResult($('test-result'), false, cleanError(error));
   }
-  renderEscpos();
+  renderPrinters();
 }
 
 function renderUpdate(update) {
@@ -115,7 +155,7 @@ async function load() {
   $('update-button').checked = state.updateButton !== false;
   $('print-as-picture').checked = state.printAsPicture !== false;
   escposPrinters = state.escposPrinters || [];
-  renderEscpos();
+  renderPrinters();
   renderStatus(state.status);
   renderUpdate(state.update);
 }
@@ -144,20 +184,6 @@ $('unpair').addEventListener('click', async () => {
   await load();
 });
 
-$('test').addEventListener('click', async () => {
-  const name = $('printers').value;
-  if (!name) return;
-  $('test').disabled = true;
-  try {
-    await window.ury.testPrint(name);
-    showResult($('test-result'), true, `Sent a test page to ${name}.`);
-  } catch (error) {
-    showResult($('test-result'), false, cleanError(error));
-  } finally {
-    $('test').disabled = false;
-  }
-});
-
 async function saveScreen(settings) {
   try {
     await window.ury.setScreen(settings);
@@ -171,20 +197,6 @@ $('text-size').addEventListener('change', () => saveScreen({ textSize: Number($(
 $('full-screen').addEventListener('change', () => saveScreen({ fullScreen: $('full-screen').checked }));
 $('keyboard-button').addEventListener('change', () => saveScreen({ keyboardButton: $('keyboard-button').checked }));
 $('update-button').addEventListener('change', () => saveScreen({ updateButton: $('update-button').checked }));
-$('printers').addEventListener('change', renderEscpos);
-$('escpos').addEventListener('change', async () => {
-  const name = $('printers').value;
-  if (!name) return;
-  try {
-    escposPrinters = await window.ury.setEscpos(name, $('escpos').checked);
-    showResult($('test-result'), true, $('escpos').checked
-      ? `${name} now gets tickets directly. Use Test print to check.`
-      : `${name} prints through its Windows driver again.`);
-  } catch (error) {
-    showResult($('test-result'), false, cleanError(error));
-  }
-  renderEscpos();
-});
 $('print-as-picture').addEventListener('change', async () => {
   try {
     await window.ury.setScreen({ printAsPicture: $('print-as-picture').checked });
