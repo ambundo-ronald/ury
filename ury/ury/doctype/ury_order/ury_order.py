@@ -1298,6 +1298,22 @@ def _assign_owner_to_cashier(invoice):
         invoice.db_set("owner", invoice.cashier, update_modified=False)
 
 
+# POS Profile field holding the customer used when the waiter picks none.
+ORDER_TYPE_CUSTOMER_FIELDS = {
+    "Dine In": "custom_dine_in_customer",
+    "Take Away": "custom_take_away_customer",
+    "Delivery": "custom_delivery_customer",
+}
+
+
+def default_customer_for(posprofile, order_type):
+    """The POS Profile's customer for this order type, else its default customer."""
+    field = ORDER_TYPE_CUSTOMER_FIELDS.get(order_type)
+    value = posprofile.get(field) if field else None
+    # Only a customer name counts (an unset field reads as None or "").
+    return value if isinstance(value, str) and value else posprofile.customer
+
+
 @frappe.whitelist()
 def sync_order(
     items,
@@ -1451,8 +1467,9 @@ def sync_order(
 
     # Customer is optional for staff orders: a busy restaurant can't ask every
     # guest for their name. Keep the order's existing customer on an update,
-    # otherwise fall back to the POS Profile's default (walk-in) customer.
-    customer = customer or invoice.customer or posprofile.customer
+    # otherwise use the POS Profile's customer for this order type (Dine In,
+    # Take Away, Delivery), then its general default (walk-in) customer.
+    customer = customer or invoice.customer or default_customer_for(posprofile, order_type)
     if not customer:
         frappe.throw(
             _("Set a default Customer on POS Profile {0} to take orders without a customer").format(pos_profile)
