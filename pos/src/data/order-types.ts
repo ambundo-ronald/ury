@@ -82,10 +82,9 @@ export const EXTENDED_ORDER_STATUS_TYPES = [
 export const getOrderStatusTypes = (viewAllStatus?: number, paidLimit?: number) => {
     let statusTypes = [...BASE_ORDER_STATUS_TYPES];
     
-    // Add Recently Paid if paid_limit > 0
-    if (paidLimit && paidLimit > 0) {
-        statusTypes.push(...RECENTLY_PAID_STATUS_TYPE);
-    }
+    // Billed (paid) orders are always listed; paid_limit > 0 only caps how many.
+    void paidLimit;
+    statusTypes.push(...RECENTLY_PAID_STATUS_TYPE);
     
     // Add extended statuses if view_all_status is enabled
     if (viewAllStatus === 1) {

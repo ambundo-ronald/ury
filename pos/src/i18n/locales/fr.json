@@ -67,6 +67,7 @@
     "order_actions": "Actions sur la commande"
   },
   "payment": {
+    "receipt_failed": "Payé, mais le reçu ne s'est pas imprimé. Utilisez le bouton d'impression.",
     "title": "Paiement",
     "apply_discount": "Appliquer une remise",
     "discount_placeholder": "Entrer %",
@@ -116,7 +117,6 @@
     "session_details": "Détails de la session",
     "company": "Société",
     "pos_profile": "Profil PDV",
-    "cashier": "Caissier",
     "branch": "Succursale",
     "restaurant": "Restaurant",
     "session_start": "Début de session",
@@ -241,6 +241,8 @@
     "order_moved_to_draft": "Commande déplacée en brouillon après impression."
   },
   "orders": {
+    "waiter": "Serveur",
+    "cashier": "Caissier",
     "no_orders_found": "Aucune commande trouvée",
     "click_to_view": "Cliquez sur n'importe quel badge de commande pour voir ses détails",
     "status_title": "Statut de la commande",
@@ -400,10 +402,11 @@
     "aggregators": "Agrégateurs"
   },
   "order_status_types": {
-    "draft": "Brouillon",
+    "paid_all": "Toutes facturées",
+    "draft": "En attente",
     "unbilled": "Non facturé",
-    "recently_paid": "Payé récemment",
-    "paid": "Payé",
+    "recently_paid": "Facturées",
+    "paid": "Facturée",
     "consolidated": "Consolidé",
     "return": "Retour"
   },
@@ -442,5 +445,15 @@
     "send_failed": "Impossible d'envoyer la demande M-Pesa.",
     "check_again": "Vérifier à nouveau",
     "remove": "Retirer"
+  },
+  "view": {
+    "label": "Affichage",
+    "cards": "Cartes",
+    "list": "Liste"
+  },
+  "theme": {
+    "label": "Thème",
+    "light": "Clair",
+    "dark": "Sombre"
   }
 }

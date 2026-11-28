@@ -67,6 +67,7 @@
     "order_actions": "Order actions"
   },
   "payment": {
+    "receipt_failed": "Paid, but the receipt did not print. Use the print button.",
     "title": "Payment",
     "apply_discount": "Apply Discount",
     "discount_placeholder": "Enter %",
@@ -116,7 +117,6 @@
     "session_details": "Session Details",
     "company": "Company",
     "pos_profile": "POS Profile",
-    "cashier": "Cashier",
     "branch": "Branch",
     "restaurant": "Restaurant",
     "session_start": "Session Start",
@@ -268,6 +268,8 @@
     "order_moved_to_draft": "Order moved to Draft after printing."
   },
   "orders": {
+    "waiter": "Waiter",
+    "cashier": "Cashier",
     "no_orders_found": "No orders found",
     "click_to_view": "Click on any order card to view its details",
     "status_title": "Order Status",
@@ -427,10 +429,11 @@
     "aggregators": "Aggregators"
   },
   "order_status_types": {
-    "draft": "Draft",
+    "paid_all": "All billed",
+    "draft": "Pending",
     "unbilled": "Unbilled",
-    "recently_paid": "Recently Paid",
-    "paid": "Paid",
+    "recently_paid": "Billed",
+    "paid": "Billed",
     "consolidated": "Consolidated",
     "return": "Return"
   },
@@ -482,5 +485,15 @@
     "send_failed": "Could not send the M-Pesa prompt.",
     "check_again": "Check again",
     "remove": "Remove"
+  },
+  "view": {
+    "label": "View",
+    "cards": "Cards",
+    "list": "List"
+  },
+  "theme": {
+    "label": "Theme",
+    "light": "Light",
+    "dark": "Dark"
   }
 }

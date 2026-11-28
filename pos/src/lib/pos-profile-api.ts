@@ -71,6 +71,8 @@ export interface PosProfileFull {
 
 // Combined POS Profile with both limited and full fields
 export interface PosProfileCombined extends PosProfileFull {
+  /** POS Profile: print the receipt as soon as payment is taken. */
+  print_receipt_on_order_complete?: number;
   // Add limited fields that don't exist in full profile
   waiter: string;
   cashier: string;

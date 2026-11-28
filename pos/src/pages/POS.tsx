@@ -9,6 +9,8 @@ import { usePOSStore } from '../store/pos-store';
 import { cn } from '@ury/ui';
 import { Spinner } from '@ury/ui';
 import InitialLoader from '../components/InitialLoader';
+import { ViewToggle } from '../components/ViewToggle';
+import { useViewMode } from '../lib/view-mode';
 
 export default function POS() {
   const {
@@ -21,6 +23,7 @@ export default function POS() {
     isMenuInteractionDisabled,
     isInitializing,
   } = usePOSStore();
+  const [menuView, setMenuView] = useViewMode('menu');
   
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const clickTimerRef = useRef<NodeJS.Timeout | null>(null);
@@ -134,11 +137,14 @@ export default function POS() {
               
               <QuickFilterButton filter="all" icon={Star} label={t('common.all')} />
               <QuickFilterButton filter="special" icon={TrendingUp} label={t('menu.special_items')} />
+              <div className="ms-auto">
+                <ViewToggle value={menuView} onChange={setMenuView} />
+              </div>
             </div>
           </div>
         </div>
 
-        <MenuList onItemClick={handleItemClick} />
+        <MenuList onItemClick={handleItemClick} view={menuView} />
       </div>
       <OrderPanel />
       {isDialogOpen && <ProductDialog onClose={() => setIsDialogOpen(false)} />}

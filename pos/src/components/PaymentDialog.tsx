@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { X, Percent, Coins, Smartphone } from 'lucide-react';
 import { usePOSStore } from '../store/pos-store';
+import { printOrder } from '../lib/print';
 import { formatCurrency, call, parseFrappeError } from '@ury/core';
 import { Button, Input, Dialog, DialogContent, showToast } from '@ury/ui';
 import { DEFAULT_PAYMENT_MODE } from '../data/order-types';
@@ -205,6 +206,15 @@ const PaymentDialog: React.FC<PaymentDialogProps> = ({
         table,
       });
       showToast.success(t('payment.success', { amount: formatCurrency(paymentsTotal) }));
+      // POS Profile > Print Receipt on Order Complete: the receipt prints at
+      // once. Payment is done either way; a print problem only warns.
+      const profile = usePOSStore.getState().posProfile;
+      if (profile?.print_receipt_on_order_complete && invoice) {
+        printOrder({ orderId: invoice, posProfile: profile }).catch((printError) => {
+          console.error('Receipt print failed:', printError);
+          showToast.error(t('payment.receipt_failed'));
+        });
+      }
       onClose();
       clearSelectedOrder();
       await fetchOrders();

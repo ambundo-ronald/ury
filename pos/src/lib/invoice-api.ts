@@ -5,6 +5,8 @@ import type { Filter } from 'frappe-js-sdk/lib/db/types';
 
 export interface POSInvoice {
   name: string;
+  /** Display name of the waiter (from the server). */
+  waiter_name?: string;
   invoice_printed: number;
   grand_total: number;
   restaurant_table: string | null;
@@ -98,7 +100,8 @@ export async function getPOSInvoices({
 
     return {
       invoices: response.message.data,
-      hasMore: response.message.next
+      // A paid_limit caps Billed at that many: no further pages.
+      hasMore: status === 'Recently Paid' && paid_limit ? false : response.message.next
     };
   } catch (error) {
     console.error('Error fetching POS invoices:', error);

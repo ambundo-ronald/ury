@@ -4,6 +4,10 @@ import './index.css'
 import App from './App.tsx'
 import { initI18n } from './i18n'
 import { initPrinting } from '@ury/core'
+import { applyTheme } from './lib/theme'
+
+// Before the first paint, so a dark screen never flashes white.
+applyTheme()
 
 initPrinting({ signKey: '' })
 

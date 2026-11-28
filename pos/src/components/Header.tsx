@@ -17,6 +17,7 @@ import type { RootState } from '../store/root-store';
 import { logout } from '@ury/core';
 import { clearTabCache, signedOutUrl } from '../lib/station';
 import { showToast } from '@ury/ui';
+import { ThemeToggle } from './ThemeToggle';
 
 const Header = () => {
   const [showUserMenu, setShowUserMenu] = useState(false);
@@ -123,7 +124,7 @@ const Header = () => {
             <img
               src="/assets/ury/pos/ury_pos.png"
               alt="URY POS" 
-              className="h-10 w-auto"
+              className="ury-logo h-10 w-auto"
             />
           </Link>
         </div>
@@ -149,6 +150,7 @@ const Header = () => {
 
         {/* Right side actions */}
         <div className="flex items-center gap-4">
+          <ThemeToggle />
           {/* User menu */}
           <div className="relative" ref={userMenuRef}>
             <Button
