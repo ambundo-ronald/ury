@@ -17,6 +17,7 @@ import OrderActionsMenu from '../components/OrderActionsMenu';
 import SplitGroupPanel from '../components/SplitGroupPanel';
 import MergedBillPanel from '../components/MergedBillPanel';
 import { printOrder } from '../lib/print';
+import { canSettlePayment } from '../lib/permissions';
 import { call } from '@ury/core';
 import { useManagerApproval } from '../components/ManagerApproval';
 import { splitBill } from '../lib/order-api';
@@ -743,7 +744,7 @@ export default function Orders() {
                   {isPrinting ? <Spinner className="w-5 h-5" hideMessage  message={t('common.loading')} /> : <Printer className="w-5 h-5" />}
                 </Button>
                 {/* Payment Button - cashiers and managers, for Draft, Unbilled and Recently Paid orders */}
-                {isOrderEditable(selectedOrder.status) && canSettlePayment(posProfile) && (
+                {isOrderEditable(selectedOrder.status) && canSettlePayment(posStore.posProfile) && (
                   <Button
                     className="flex-1"
                     onClick={() => {
