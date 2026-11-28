@@ -41,6 +41,11 @@
     li .what { font-weight: 600; } li .meta { color: var(--muted); font-size: 12px; }
     li.bad .what { color: var(--bad); }
     .hidden { display: none; }
+    .printer { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); flex-wrap: wrap; }
+    .printer:first-child { border-top: 0; }
+    .printer .name { flex: 1 1 140px; font-weight: 600; word-break: break-word; }
+    .printer label.check { margin: 0; font-weight: 400; font-size: .875rem; }
+    .printer button { height: 34px; padding: 0 12px; }
   </style>
 </head>
 <body>
@@ -103,12 +108,11 @@
   <section>
     <h2>Printers on this PC</h2>
     <p class="msg">In the URY Print Agent form, type each name exactly as shown here.</p>
-    <label for="printers">Printer</label>
-    <select id="printers"></select>
-    <div class="row"><button id="refresh">Refresh list</button><button id="test">Test print</button></div>
-    <label class="check"><input type="checkbox" id="escpos"> Send straight to this receipt printer (ESC/POS), skipping its Windows driver. Use this if tickets print as random characters.</label>
-    <label class="check"><input type="checkbox" id="print-as-picture"> Print tickets as a picture (for printers that go through their Windows driver)</label>
+    <p class="msg">Tick <b>ESC/POS</b> for every receipt printer (Xprinter, Epson TM and the like): tickets go straight to the printer instead of through its Windows driver, which can print them as random characters.</p>
+    <div id="printer-list"></div>
     <div id="test-result"></div>
+    <div class="row"><button id="refresh">Refresh list</button></div>
+    <label class="check"><input type="checkbox" id="print-as-picture"> Print tickets as a picture (for printers without ESC/POS ticked)</label>
   </section>
 
   <section>

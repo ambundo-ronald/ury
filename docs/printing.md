@@ -90,7 +90,8 @@ Pick these printers as usual:
 4. The app lists **Printers on this PC**, and so does the agent form
    ("Printers Found On This PC"). In the agent's **Printers** table, add a
    row for each URY printer with its Windows name exactly as listed.
-5. In the app, choose a printer and click **Test print**.
+5. In the app, each printer has its own line: tick **ESC/POS** for every receipt
+   printer and click its **Test print**.
 
 **Tickets print as a picture.** The app first draws each ticket or bill at
 80 mm wide, then prints only the picture. Some receipt printer drivers
@@ -102,9 +103,8 @@ be drawn, the app prints it as text rather than not at all.
 
 **Still random characters? Send straight to the printer (ESC/POS).** With
 some drivers even a picture comes out as garbage, while Windows' own test
-page prints fine. Then skip the driver: under Printers on this PC, choose the
-printer and tick **Send straight to this receipt printer (ESC/POS)**, then
-**Test print**. The app draws the ticket at the printer's 576 dots (80 mm
+page prints fine. Then skip the driver: under Printers on this PC, tick
+**ESC/POS** on that printer's line, then click its **Test print**. The app draws the ticket at the printer's 576 dots (80 mm
 paper), sends it in ESC/POS, the language of receipt printers (Xprinter,
 Epson TM and most 58/80 mm thermal printers), and cuts the paper. The
 setting is per printer, so an office printer on the same PC is unaffected.
