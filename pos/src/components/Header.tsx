@@ -25,7 +25,7 @@ const Header = () => {
   const user = useRootStore((state: RootState) => state.user);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const location = useLocation();
-  const { searchQuery, setSearchQuery, setShowVoluntaryClosing, posProfile } = usePOSStore();
+  const { searchQuery, setSearchQuery, tableSearchQuery, setTableSearchQuery, setShowVoluntaryClosing, posProfile } = usePOSStore();
   // Cashier and above (see ury.ury.roles); defaults to shown for an older profile.
   const canClosePOS = posProfile?.capabilities?.canClosePOS ?? true;
   const isManager = posProfile?.capabilities?.isManager ?? true;
@@ -40,6 +40,10 @@ const Header = () => {
     searchPlaceholder = t('header.search_placeholder_orders');
     searchValue = orderSearchInput;
     searchOnChange = (e) => setOrderSearchInput(e.target.value);
+  } else if (location.pathname === '/tables') {
+    searchPlaceholder = t('header.search_placeholder_tables');
+    searchValue = tableSearchQuery;
+    searchOnChange = (e) => setTableSearchQuery(e.target.value);
   } else if (location.pathname === '/pos') {
     searchPlaceholder = t('header.search_placeholder_menu');
     searchValue = searchQuery;

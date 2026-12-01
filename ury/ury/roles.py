@@ -172,6 +172,8 @@ def require_bill_printing(doctype, name):
 
 def pos_capabilities(pos_profile=None, user=None) -> dict:
 	"""What the POS should offer this user. Server checks use the same rules."""
+	from ury.ury import waiter_credit
+
 	roles = _roles(None, user)
 	user_level = level(None, user)
 	billing = can_settle_payment(pos_profile, user)
@@ -199,6 +201,8 @@ def pos_capabilities(pos_profile=None, user=None) -> dict:
 		"canRemoveSentItems": True,
 		"removeNeedsApproval": user_level < MANAGER,
 		"isManager": user_level >= MANAGER,
+		# POS Profile setting: waiters may add items to each other's tables.
+		"canAddToOtherTables": waiter_credit.can_add_to_others(pos_profile, user),
 		"canTakeOrders": user_level != CASHIER,
 		"canPrintBills": user_level != CASHIER,
 	}

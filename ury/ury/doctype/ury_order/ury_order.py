@@ -7,7 +7,7 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import flt
 from erpnext.controllers.queries import item_query
-from ury.ury import approvals, pos_session, roles
+from ury.ury import approvals, pos_session, roles, waiter_credit
 from ury.ury_pos.api import getBranch, getBranchRoom, getRoom, posOpening
 from ury.ury.api.ury_kot_generate import kot_execute
 from ury.ury.api.ury_kot_generate import process_items_for_cancel_kot
@@ -936,9 +936,15 @@ def _order_ownership_flags(invoice, pos_profile_name=None):
     is_super_user = frappe.session.user == "Administrator" or "System Manager" in frappe.get_roles()
 
     can_view = is_super_user or ((is_mine or has_elevated_access or is_billing_user) if order_exists else True)
+    # A waiter adding to another waiter's table, when the POS Profile allows it.
+    is_helper = bool(
+        order_exists and not can_view and pos_profile_name and waiter_credit.can_add_to_others(pos_profile_name)
+    )
+    can_view = can_view or is_helper
 
-    invoice_billed = order_exists and bool(invoice.get("invoice_printed"))
-    can_modify = is_super_user or (can_view and (not invoice_billed or is_billing_user))
+    # A printed bill can still take more items until it is paid (the bill is
+    # then out of date and printed again): see sync_order.
+    can_modify = can_view
 
     return {
         "is_mine": is_mine,
@@ -946,6 +952,7 @@ def _order_ownership_flags(invoice, pos_profile_name=None):
         "is_billing_user": is_billing_user,
         "can_view": can_view,
         "can_modify": can_modify,
+        "is_helper": is_helper,
     }
 
 
@@ -1128,6 +1135,10 @@ def get_table_order_context(table):
         can_view = is_mine or has_elevated_access or is_billing_user
     else:
         can_view = True
+    # A waiter adding to another waiter's table, when the POS Profile allows
+    # it: they may view and add, not reduce, remove or print the bill.
+    is_helper = bool(order) and not can_view and waiter_credit.can_add_to_others(pos_profile)
+    can_view = can_view or is_helper
 
     # Room scoping: _enforce_order_access() (used by get_order_invoice/
     # sync_order) additionally requires the acting user's assigned room to
@@ -1149,14 +1160,15 @@ def get_table_order_context(table):
             if assigned_rooms is not None and None not in assigned_rooms and table_room not in assigned_rooms:
                 can_view = False
 
-    invoice_billed = bool(order) and order.get("invoice_printed") == 1
-    can_modify = can_view and (not order or not invoice_billed or is_billing_user)
+    # A printed bill can still take more items until it is paid (it is then
+    # out of date and printed again): see sync_order.
+    can_modify = can_view
 
-    # Sent items can always be reduced or removed by whoever may modify the
-    # order; below manager the server then asks for a manager's approval PIN
-    # (see ury.ury.approvals), so the POS shows the controls.
-    can_reduce_items = can_modify
-    can_remove_items = can_modify
+    # Sent items can be reduced or removed by whoever may modify the order,
+    # except a waiter only helping on another waiter's table; below manager
+    # the server then asks for a manager's approval PIN (see ury.ury.approvals).
+    can_reduce_items = can_modify and not is_helper
+    can_remove_items = can_modify and not is_helper
 
     can_transfer_table = can_modify and has_elevated_access
 
@@ -1183,6 +1195,7 @@ def get_table_order_context(table):
     can_print_bill = (
         bool(order)
         and can_view
+        and not is_helper
         and frappe.has_permission("POS Invoice", "print", doc=invoice)
     )
 
@@ -1212,6 +1225,8 @@ def get_table_order_context(table):
         "reprint_kot": can_reprint_kot,
         "settle": can_settle,
         "cancel": can_cancel,
+        # Another waiter's table: this waiter may only add items.
+        "add_only": is_helper,
     }
 
     return {
@@ -1367,9 +1382,14 @@ def sync_order(
     # Only applies once an order actually exists — a brand-new invoice has no
     # owner to protect.
     elevated_user = roles.can_manage_tables(user_role, posprofile)
+    # A waiter adding to another waiter's table (POS Profile setting): they may
+    # only add, and are credited with what they add (see ury.ury.waiter_credit).
+    is_helper = False
     if invoice.name:
         is_mine = frappe.session.user == invoice.waiter
         can_view_order = is_mine or elevated_user or billing_user
+        if not can_view_order and waiter_credit.can_add_to_others(posprofile):
+            can_view_order = is_helper = True
         if not can_view_order:
             frappe.throw(_("Not permitted to modify this order"), frappe.PermissionError)
 
@@ -1590,6 +1610,8 @@ def sync_order(
             for item_code, prev_qty in previous_qty_by_item.items()
             if requested_qty_by_item.get(item_code, 0) < prev_qty
         }
+        if is_helper:
+            waiter_credit.refuse_reductions_by_helper(invoice, reduced)
         if reduced:
             approvals.approve(
                 approvals.REMOVE_SENT_ITEMS,
@@ -1608,6 +1630,12 @@ def sync_order(
     priced_items = price_items_for_invoice(items, price_list, pos_profile, invoice.branch, menu)
     for item_dict in priced_items:
         invoice.append("items", item_dict)
+
+    # Each waiter is credited with the items they added.
+    previous_qty = {}
+    for prev in past_item:
+        previous_qty[prev["item_code"]] = previous_qty.get(prev["item_code"], 0) + flt(prev["qty"])
+    waiter_credit.update_credits(invoice, previous_qty, priced_items)
 
     # Bill out of date: the printed bill no longer matches the order, so it
     # must be printed again before payment, and the guests are still seated.

@@ -26,6 +26,7 @@
   "header": {
     "search_placeholder_default": "Rechercher commandes, articles ou clients...",
     "search_placeholder_orders": "Rechercher des commandes",
+    "search_placeholder_tables": "Rechercher une table",
     "search_placeholder_menu": "Rechercher dans le menu",
     "close_shift": "Clôturer la session",
     "switch_to_desk": "Accéder au bureau",

@@ -26,6 +26,7 @@
   "header": {
     "search_placeholder_default": "Search orders, menu items, or customers...",
     "search_placeholder_orders": "Search Orders",
+    "search_placeholder_tables": "Search tables",
     "search_placeholder_menu": "Search Menu",
     "close_shift": "Close Shift",
     "switch_to_desk": "Switch To Desk",
