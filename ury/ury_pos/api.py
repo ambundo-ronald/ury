@@ -641,7 +641,11 @@ def searchPosInvoice(query,status):
         or_filters=[
             ["name", "like", f"%{query}%"],
             ["customer", "like", f"%{query}%"],
+            ["customer_name", "like", f"%{query}%"],
             ["mobile_number", "like", f"%{query}%"],
+            ["restaurant_table", "like", f"%{query}%"],
+            ["custom_ury_order_number", "like", f"%{query}%"],
+            ["waiter", "like", f"%{query}%"],
         ],
         fields=[
             "name",
@@ -1626,6 +1630,11 @@ def merge_bills(primary_invoice, secondary_invoice):
 
         primary_doc = frappe.get_doc("POS Invoice", primary_invoice)
         secondary_doc = frappe.get_doc("POS Invoice", secondary_invoice)
+
+        # Merging bills is for cashiers and above, never waiters.
+        from ury.ury import roles as ury_roles
+
+        ury_roles.require_table_management(primary_doc.pos_profile or None)
 
         # Authorization: caller must have write permission on both invoices
         if not frappe.has_permission("POS Invoice", "write", doc=primary_doc):

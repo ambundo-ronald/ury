@@ -83,6 +83,16 @@ def can_manage_tables(user_roles=None, pos_profile=None, user=None) -> bool:
 	)
 
 
+def require_table_management(pos_profile=None, message=None):
+	"""Merging tables or bills: not for waiters (see can_manage_tables)."""
+	if isinstance(pos_profile, str):
+		pos_profile = frappe.get_cached_doc("POS Profile", pos_profile)
+	if not can_manage_tables(pos_profile=pos_profile):
+		frappe.throw(
+			message or frappe._("Only a cashier or manager can merge tables or bills."), frappe.PermissionError
+		)
+
+
 def is_restricted_from_table_orders(user_roles=None, pos_profile=None, user=None) -> bool:
 	return _granted_by_profile(
 		_roles(user_roles, user), pos_profile and pos_profile.get("role_restricted_for_table_order")
@@ -153,8 +163,38 @@ def require_dashboard_permission():
 		frappe.throw(frappe._("Only a cashier or manager can see the dashboard."), frappe.PermissionError)
 
 
+def is_cashier_only(user=None) -> bool:
+	"""A cashier who is not a manager: they settle bills, they don't take or print them."""
+	return level(None, user) == CASHIER
+
+
+def can_take_orders(user=None) -> bool:
+	"""The menu and new or changed orders: waiters, managers and admins, not cashiers."""
+	return not is_cashier_only(user)
+
+
+def require_order_taking():
+	if not can_take_orders():
+		frappe.throw(frappe._("Cashiers don't take orders. Ask a waiter or a manager."), frappe.PermissionError)
+
+
+def can_print_bill(user=None) -> bool:
+	"""Printing an unpaid bill: waiters, managers and admins, not cashiers."""
+	return not is_cashier_only(user)
+
+
+def require_bill_printing(doctype, name):
+	"""Refuse a cashier printing an unpaid bill; a paid invoice's receipt may still print."""
+	if can_print_bill() or doctype != "POS Invoice":
+		return
+	if frappe.db.get_value(doctype, name, "docstatus") == 0:
+		frappe.throw(frappe._("Cashiers don't print bills. The waiter prints the bill."), frappe.PermissionError)
+
+
 def pos_capabilities(pos_profile=None, user=None) -> dict:
 	"""What the POS should offer this user. Server checks use the same rules."""
+	from ury.ury import waiter_credit
+
 	roles = _roles(None, user)
 	user_level = level(None, user)
 	billing = can_settle_payment(pos_profile, user)
@@ -167,6 +207,8 @@ def pos_capabilities(pos_profile=None, user=None) -> dict:
 		"canTakeTableOrders": not is_restricted_from_table_orders(roles, pos_profile),
 		"canAccessOtherCaptainsTables": can_manage_tables(roles, pos_profile) or billing,
 		"canTransferCaptain": can_manage_tables(roles, pos_profile),
+		# Merging and unmerging tables, merging bills: not for waiters.
+		"canMergeTables": can_manage_tables(roles, pos_profile),
 		"canSettlePayment": billing,
 		"canViewDashboard": user_level >= CASHIER,
 		"canApplyDiscount": billing,
@@ -182,4 +224,8 @@ def pos_capabilities(pos_profile=None, user=None) -> dict:
 		"isManager": user_level >= MANAGER,
 		# /ury and the Desk: managers and admins, not supervisors.
 		"hasBackOffice": is_back_office_manager(user=user),
+		# POS Profile setting: waiters may add items to each other's tables.
+		"canAddToOtherTables": waiter_credit.can_add_to_others(pos_profile, user),
+		"canTakeOrders": user_level != CASHIER,
+		"canPrintBills": user_level != CASHIER,
 	}

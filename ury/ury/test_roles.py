@@ -137,6 +137,107 @@ class TestWaiterScreens(RolesTestCase):
 		self.assertTrue(roles.can_settle_payment(profile(), make_user("cashier", "URY Cashier")))
 
 
+class TestMergingIsNotForWaiters(RolesTestCase):
+	"""Merging and unmerging tables and merging bills: cashiers and above, never waiters."""
+
+	def test_capability(self):
+		for name, role, allowed in (
+			("waiter.m", "URY Captain", False),
+			("cashier.m", "URY Cashier", True),
+			("manager.m", "URY Manager", True),
+		):
+			self.assertEqual(roles.pos_capabilities(user=make_user(name, role))["canMergeTables"], allowed, role)
+
+	def test_a_waiter_is_refused_on_the_server(self):
+		from unittest.mock import MagicMock, patch
+
+		from ury.ury.doctype.ury_order.ury_order import merge_tables_batch, unmerge_tables
+		from ury.ury_pos.api import merge_bills
+
+		frappe.set_user(make_user("waiter.n", "URY Captain"))
+		self.assertRaises(frappe.PermissionError, merge_tables_batch, "No Table", ["Other"])
+		self.assertRaises(frappe.PermissionError, unmerge_tables, "No Table")
+		with patch("ury.ury_pos.api.frappe.get_doc", return_value=MagicMock(pos_profile=None)):
+			self.assertRaises(frappe.PermissionError, merge_bills, "A", "B")
+
+	def test_cashiers_and_profile_roles_may(self):
+		frappe.set_user(make_user("cashier.n", "URY Cashier"))
+		roles.require_table_management(None)
+		frappe.set_user(make_user("waiter.o", "URY Captain"))
+		roles.require_table_management(profile(transfer=["URY Captain"]))
+		self.assertRaises(frappe.PermissionError, roles.require_table_management, profile())
+
+
+class TestCashierScreens(RolesTestCase):
+	"""Cashiers see Dashboard, Tables and Orders: they settle bills, not take or print them."""
+
+	def test_capabilities(self):
+		for name, role, takes in (
+			("waiter.c", "URY Captain", True),
+			("cashier.c", "URY Cashier", False),
+			("manager.c", "URY Manager", True),
+		):
+			caps = roles.pos_capabilities(user=make_user(name, role))
+			self.assertEqual(caps["canTakeOrders"], takes, role)
+			self.assertEqual(caps["canPrintBills"], takes, role)
+
+	def test_a_cashier_cannot_take_an_order(self):
+		from ury.ury.doctype.ury_order.ury_order import sync_order
+
+		frappe.set_user(make_user("cashier.d", "URY Cashier"))
+		with self.assertRaises(frappe.PermissionError):
+			sync_order(
+				items=[], cashier=None, owner=None, mode_of_payment="Cash", no_of_pax=1,
+				last_invoice=None, waiter=None, pos_profile="Any",
+			)
+
+	def test_a_cashier_cannot_print_an_unpaid_bill_but_a_receipt_prints(self):
+		from unittest.mock import patch
+
+		frappe.set_user(make_user("cashier.e", "URY Cashier"))
+		with patch.object(frappe.db, "get_value", return_value=0):
+			self.assertRaises(frappe.PermissionError, roles.require_bill_printing, "POS Invoice", "X")
+		with patch.object(frappe.db, "get_value", return_value=1):
+			roles.require_bill_printing("POS Invoice", "X")
+
+		frappe.set_user(make_user("waiter.e", "URY Captain"))
+		with patch.object(frappe.db, "get_value", return_value=0):
+			roles.require_bill_printing("POS Invoice", "X")
+
+
+class TestChangeComesOutOfCash(FrappeTestCase):
+	def setUp(self):
+		for name, kind in (("URY Test Cash", "Cash"), ("URY Test Phone", "Phone")):
+			if not frappe.db.exists("Mode of Payment", name):
+				frappe.get_doc({"doctype": "Mode of Payment", "mode_of_payment": name, "type": kind}).insert(
+					ignore_permissions=True
+				)
+
+	def tearDown(self):
+		frappe.db.rollback()
+
+	def keep(self, bill, *rows):
+		from ury.ury.doctype.ury_order.ury_order import keep_change_out_of_cash
+
+		payments = [{"mode_of_payment": mode, "amount": amount} for mode, amount in rows]
+		return [(d["mode_of_payment"], d["amount"]) for d in keep_change_out_of_cash(payments, bill)]
+
+	def test_change_is_taken_off_the_cash(self):
+		self.assertEqual(self.keep(850, ("URY Test Cash", 1000)), [("URY Test Cash", 850)])
+
+	def test_split_payment_change_comes_from_cash_only(self):
+		self.assertEqual(
+			self.keep(1200, ("URY Test Phone", 700), ("URY Test Cash", 1000)),
+			[("URY Test Phone", 700), ("URY Test Cash", 500)],
+		)
+
+	def test_exact_payment_is_unchanged(self):
+		self.assertEqual(self.keep(850, ("URY Test Cash", 850)), [("URY Test Cash", 850)])
+
+	def test_overpaid_m_pesa_without_cash_is_left_to_erpnext(self):
+		self.assertEqual(self.keep(850, ("URY Test Phone", 1000)), [("URY Test Phone", 1000)])
+
+
 class TestWhoMayGiveRoles(RolesTestCase):
 	def test_assignable_roles(self):
 		self.assertEqual(roles.assignable_roles(make_user("waiter", "URY Captain")), [])

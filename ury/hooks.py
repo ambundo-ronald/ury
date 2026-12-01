@@ -430,6 +430,8 @@ fixtures = [
                     "POS Profile-custom_dine_in_customer",
                     "POS Profile-custom_take_away_customer",
                     "POS Profile-custom_delivery_customer",
+                    "POS Profile-custom_waiters_add_to_other_tables",
+                    "POS Invoice-custom_waiter_credits",
                     "Printer Settings-kot_print_format_",
                     "Printer Settings-kot",
                     "POS Profile-kot_naming_series",

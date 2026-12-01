@@ -14,3 +14,26 @@ export function canViewDashboard(profile: PosProfileCombined | null | undefined)
 export function canSettlePayment(profile: PosProfileCombined | null | undefined): boolean {
   return Boolean(profile?.capabilities?.canSettlePayment);
 }
+
+/** Merging and unmerging tables, merging bills: cashiers and above (or a role the
+ *  POS Profile allows to transfer tables), never waiters. */
+export function canMergeTables(profile: PosProfileCombined | null | undefined): boolean {
+  const caps = profile?.capabilities;
+  if (!caps) return false;
+  return caps.canMergeTables ?? caps.canTransferCaptain;
+}
+
+/** The menu and taking or changing orders: waiters and managers, not cashiers.
+ *  Unknown until the profile loads; older servers without the flag: yes. */
+export function canTakeOrders(profile: PosProfileCombined | null | undefined): boolean {
+  const caps = profile?.capabilities;
+  if (!caps) return false;
+  return caps.canTakeOrders ?? true;
+}
+
+/** Printing an unpaid bill: waiters and managers; the cashier takes payment once it is printed. */
+export function canPrintBills(profile: PosProfileCombined | null | undefined): boolean {
+  const caps = profile?.capabilities;
+  if (!caps) return false;
+  return caps.canPrintBills ?? true;
+}

@@ -33,6 +33,7 @@
     "header": {
         "search_placeholder_default": "ابحث عن الطلبات، عناصر القائمة، أو العملاء...",
         "search_placeholder_orders": "ابحث عن الطلبات",
+        "search_placeholder_tables": "ابحث عن طاولة",
         "search_placeholder_menu": "ابحث في القائمة",
         "switch_to_desk": "التبديل إلى المكتب",
         "clear_cache": "مسح ذاكرة التخزين المؤقت",

@@ -2,16 +2,30 @@
 
 ## Roles
 
-URY has four roles. Each level can do everything the level below it can.
+URY has four roles. Each level can do everything the level below it can, except that a cashier
+settles bills but does not take or print them (see below).
 
 | Role | Shown as | Can do |
 |---|---|---|
 | URY Captain | Waiter | Take orders on their own tables, print the bill. The POS shows them POS, Tables and Orders only: no Dashboard, no Payment |
-| URY Cashier | Cashier | + take payment, open and close the till, transfer tables, see every table, the Dashboard |
+| URY Cashier | Cashier | Take payment, open and close the till, transfer tables, see every table, the Dashboard. The POS shows them Dashboard, Tables and Orders only: no menu, no Print, no Edit |
 | URY Manager | Manager | + cancel orders and remove items already sent to the kitchen without approval, close another cashier's shift, reports, staff and PINs |
 | URY Supervisor | Supervisor | **A manager inside the POS only.** Everything a manager does at the POS: approve with their PIN, cancel orders and remove sent items without approval, take payment, close shifts, merge and move tables, the Dashboard. Signs in at a station with a PIN, like a waiter. No Desk, no `/ury` (reports, staff, setup) |
 | URY Admin | Admin | + restaurant setup, and everything in the Desk |
 
+- **Tables are managed by cashiers and above, never waiters.** This covers merging and unmerging tables, merging bills, moving an order to another table and handing a table to another waiter. The POS hides these from waiters and the server refuses them. A role listed in the POS Profile's "Transfer Role Permissions" table may do them too.
+- **Cashiers settle, waiters order and print.**
+  - A cashier never sees the menu: `/pos` sends them to Orders.
+  - Tapping an occupied table's Preview opens its order in Orders.
+  - Orders has no Print and no Edit for them. The waiter prints the bill, and payment needs it printed first.
+  - The server refuses a cashier's new or changed order, and their printing of an unpaid bill.
+  - A paid invoice's receipt still prints (POS Profile > Print Receipt on Order Complete).
+  - Managers and admins can still do everything.
+  - Someone with both the Waiter and Cashier roles counts as a cashier.
+- **Search:**
+  - Orders search matches the order number, invoice, table, customer, phone and waiter.
+  - The M-Pesa list in Payment matches name, M-Pesa code, phone, account reference or amount. An amount like "850" or "1,500" can be any length.
+- **Change:** cash handed back as change is not takings. Cash 1,000 on an 850 bill is recorded as Cash 850, so the till, the closing's expected cash and the ledger count only the cash kept. If an M-Pesa payment alone is bigger than the bill, the change comes from the drawer and ERPNext takes it off the expected cash at closing.
 - Taking payment and the Dashboard's figures are checked on the server too,
   not only hidden on screen: a waiter's request is refused.
 - Waiters and cashiers have **no Desk access**. After logging in they go
@@ -32,6 +46,20 @@ URY has four roles. Each level can do everything the level below it can.
 3. **Approval PIN** (to approve a cashier's cancellation or a waiter's removal): in Desk > *URY Manager PIN*, add their user and a different PIN. A manager may set a supervisor's approval PIN, since supervisors have no Desk to do it themselves.
 
 At a station they type their sign-in PIN and land in the full POS (Dashboard, POS, Tables, Orders). Their document permissions are the waiter's and cashier's together, never the manager's back office: accounts, purchasing, stock, users and roles.
+
+## Shared tables and waiter credit
+
+By default only a table's own waiter (and cashiers, managers and admins) can change its order.
+
+With **POS Profile > "Waiters Can Add to Other Waiters' Tables"** ticked, any waiter can add to another waiter's table, for example when the guest asks the nearest waiter for a soda.
+- **They can only add.** Reducing or removing items stays with the table's waiter or a manager.
+- **They can't print the bill.**
+- **The order stays the first waiter's.**
+- The kitchen and bar get a ticket with only the added items, as usual.
+
+**Each waiter is credited with what they added.** The order keeps "Waiter Credits" rows (waiter, item, qty, amount). The Employee Sales and Employee Item Wise Sales reports give each waiter their items' share of the bill: waiter A raised 900 and waiter B 400, so A gets 900 and B 400. Orders from before this have no rows, and stay wholly the order's waiter's.
+
+**Finding a table:** the Tables page has a search box that filters by table name.
 
 ## Manager approval
 

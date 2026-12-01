@@ -120,3 +120,10 @@ export function getTableRenderGroups(tables: Table[]): Table[][] {
 export function sortTablesByMergeGroups(tables: Table[]): Table[] {
   return getTableRenderGroups(tables).flat();
 }
+
+/** Tables whose name contains the search text (any case); all tables for an empty search. */
+export function filterTablesBySearch<T extends { name: string }>(tables: T[], query: string | null | undefined): T[] {
+  const needle = (query || '').trim().toLowerCase();
+  if (!needle) return tables;
+  return tables.filter((table) => table.name.toLowerCase().includes(needle));
+}

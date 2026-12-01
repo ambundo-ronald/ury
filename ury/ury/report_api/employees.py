@@ -1,5 +1,23 @@
 import frappe
 
+# Each waiter's share of a bill: the value of the items they added over the
+# value of all its items (ury.ury.waiter_credit). Orders without credit rows
+# (from before credits existed) are wholly the order's waiter's.
+WAITER_SHARES = """
+	LEFT JOIN (
+		SELECT c.`parent` AS invoice, c.`waiter` AS waiter, SUM(c.`amount`) / NULLIF(t.`total`, 0) AS share
+		FROM `tabURY Waiter Credit` c
+		INNER JOIN (
+			SELECT `parent`, SUM(`amount`) AS total
+			FROM `tabURY Waiter Credit`
+			WHERE `parenttype` = 'POS Invoice'
+			GROUP BY `parent`
+		) t ON t.`parent` = c.`parent`
+		WHERE c.`parenttype` = 'POS Invoice'
+		GROUP BY c.`parent`, c.`waiter`
+	) ws ON ws.`invoice` = b.`name`
+"""
+
 from ury.ury.report_api.utils import (
 	date_list_cte,
 	get_business_day_condition,
@@ -63,11 +81,12 @@ def get_employee_sales(start_date, end_date, branch=None, sort_by="sales_amount"
 		SELECT
 			e.`name` AS employee_id,
 			e.`full_name` AS employee_name,
-			COUNT(b.`name`) AS total_invoices,
-			ROUND(SUM(b.`grand_total`), 2) AS sales_amount
+			COUNT(DISTINCT b.`name`) AS total_invoices,
+			ROUND(SUM(b.`grand_total` * COALESCE(ws.`share`, 1)), 2) AS sales_amount
 		FROM {date_list}
 		LEFT JOIN `tabPOS Invoice` b ON ({invoice_join})
-		INNER JOIN `tabUser` e ON (e.`name` = b.`waiter`)
+		{WAITER_SHARES}
+		INNER JOIN `tabUser` e ON (e.`name` = COALESCE(ws.`waiter`, b.`waiter`))
 		{join}
 		WHERE {condition}
 		GROUP BY e.`name`
@@ -120,12 +139,12 @@ def get_employee_item_wise_sales(employee, start_date, end_date, branch=None):
 		condition = get_business_day_condition(date_expr="date_list.`date`", prefix="a")
 		join = report_settings_join(prefix="a")
 		params = {"branch": branch, "employee": employee, "start_date": start_date, "end_date": end_date}
-		invoice_join = "a.`branch` = %(branch)s AND a.`status` IN (\"Consolidated\", \"Paid\") AND a.`docstatus` = 1 AND a.`waiter` = %(employee)s"
+		invoice_join = "a.`branch` = %(branch)s AND a.`status` IN (\"Consolidated\", \"Paid\") AND a.`docstatus` = 1"
 	else:
 		condition = "a.`posting_date` = date_list.`date`"
 		join = ""
 		params = {"employee": employee, "start_date": start_date, "end_date": end_date}
-		invoice_join = "a.`status` IN (\"Consolidated\", \"Paid\") AND a.`docstatus` = 1 AND a.`waiter` = %(employee)s"
+		invoice_join = "a.`status` IN (\"Consolidated\", \"Paid\") AND a.`docstatus` = 1"
 
 	rows = frappe.db.sql(
 		f"""
@@ -137,7 +156,19 @@ def get_employee_item_wise_sales(employee, start_date, end_date, branch=None):
 			ROUND(SUM(b.`amount`), 2) AS amount
 		FROM {date_list}
 		LEFT JOIN `tabPOS Invoice` a ON ({invoice_join})
-		INNER JOIN `tabPOS Invoice Item` b ON (a.`name` = b.`parent`)
+		INNER JOIN (
+			SELECT c.`parent`, c.`item_code`, c.`item_name`, c.`qty`, c.`amount`
+			FROM `tabURY Waiter Credit` c
+			WHERE c.`parenttype` = 'POS Invoice' AND c.`waiter` = %(employee)s
+			UNION ALL
+			SELECT it.`parent`, it.`item_code`, it.`item_name`, it.`qty`, it.`amount`
+			FROM `tabPOS Invoice Item` it
+			INNER JOIN `tabPOS Invoice` p ON (p.`name` = it.`parent` AND p.`waiter` = %(employee)s)
+			WHERE NOT EXISTS (
+				SELECT 1 FROM `tabURY Waiter Credit` x
+				WHERE x.`parent` = p.`name` AND x.`parenttype` = 'POS Invoice'
+			)
+		) b ON (a.`name` = b.`parent`)
 		LEFT JOIN `tabItem` i ON (b.`item_code` = i.`item_code`)
 		{join}
 		WHERE {condition}
