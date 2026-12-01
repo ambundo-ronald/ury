@@ -12,6 +12,7 @@ settles bills but does not take or print them (see below).
 | URY Manager | Manager | + cancel orders and remove items already sent to the kitchen without approval, close another cashier's shift, reports, staff and PINs |
 | URY Admin | Admin | + restaurant setup, and everything in the Desk |
 
+- **Tables are managed by cashiers and above, never waiters.** This covers merging and unmerging tables, merging bills, moving an order to another table and handing a table to another waiter. The POS hides these from waiters and the server refuses them. A role listed in the POS Profile's "Transfer Role Permissions" table may do them too.
 - **Cashiers settle, waiters order and print.**
   - A cashier never sees the menu: `/pos` sends them to Orders.
   - Tapping an occupied table's Preview opens its order in Orders.

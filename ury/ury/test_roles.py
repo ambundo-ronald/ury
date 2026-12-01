@@ -137,6 +137,37 @@ class TestWaiterScreens(RolesTestCase):
 		self.assertTrue(roles.can_settle_payment(profile(), make_user("cashier", "URY Cashier")))
 
 
+class TestMergingIsNotForWaiters(RolesTestCase):
+	"""Merging and unmerging tables and merging bills: cashiers and above, never waiters."""
+
+	def test_capability(self):
+		for name, role, allowed in (
+			("waiter.m", "URY Captain", False),
+			("cashier.m", "URY Cashier", True),
+			("manager.m", "URY Manager", True),
+		):
+			self.assertEqual(roles.pos_capabilities(user=make_user(name, role))["canMergeTables"], allowed, role)
+
+	def test_a_waiter_is_refused_on_the_server(self):
+		from unittest.mock import MagicMock, patch
+
+		from ury.ury.doctype.ury_order.ury_order import merge_tables_batch, unmerge_tables
+		from ury.ury_pos.api import merge_bills
+
+		frappe.set_user(make_user("waiter.n", "URY Captain"))
+		self.assertRaises(frappe.PermissionError, merge_tables_batch, "No Table", ["Other"])
+		self.assertRaises(frappe.PermissionError, unmerge_tables, "No Table")
+		with patch("ury.ury_pos.api.frappe.get_doc", return_value=MagicMock(pos_profile=None)):
+			self.assertRaises(frappe.PermissionError, merge_bills, "A", "B")
+
+	def test_cashiers_and_profile_roles_may(self):
+		frappe.set_user(make_user("cashier.n", "URY Cashier"))
+		roles.require_table_management(None)
+		frappe.set_user(make_user("waiter.o", "URY Captain"))
+		roles.require_table_management(profile(transfer=["URY Captain"]))
+		self.assertRaises(frappe.PermissionError, roles.require_table_management, profile())
+
+
 class TestCashierScreens(RolesTestCase):
 	"""Cashiers see Dashboard, Tables and Orders: they settle bills, not take or print them."""
 
