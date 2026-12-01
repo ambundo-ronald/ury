@@ -206,7 +206,9 @@ doc_events = {
     "POS Closing Entry": {
         "before_validate": "ury.ury.hooks.ury_pos_closing_entry.before_validate",
         "before_save": "ury.ury.hooks.ury_pos_closing_entry.before_save",
-        "validate":"ury.ury.hooks.ury_pos_closing_entry.validate"
+        "validate":"ury.ury.hooks.ury_pos_closing_entry.validate",
+        "on_submit": "ury.ury.hooks.ury_recipe_stock.on_submit",
+        "on_cancel": "ury.ury.hooks.ury_recipe_stock.on_cancel",
         },
     "URY Menu Course": {
 		"validate": "ury.ury.api.ury_menu_course_validation.validate_priority",
@@ -430,6 +432,9 @@ fixtures = [
                     "POS Profile-custom_dine_in_customer",
                     "POS Profile-custom_take_away_customer",
                     "POS Profile-custom_delivery_customer",
+                    "POS Profile-custom_deduct_recipe_ingredients",
+                    "POS Profile-custom_ingredients_warehouse",
+                    "Stock Entry-custom_pos_closing_entry",
                     "POS Profile-custom_waiters_add_to_other_tables",
                     "POS Invoice-custom_waiter_credits",
                     "Printer Settings-kot_print_format_",
