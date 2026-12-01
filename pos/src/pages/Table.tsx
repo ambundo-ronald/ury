@@ -15,6 +15,7 @@ import { resolvePrintFormat } from '../lib/invoice-api';
 import { canCaptainTransfer, isUserRestrictedFromTableOrders } from '@ury/core';
 import { showToast } from '@ury/ui';
 import { t } from '../i18n';
+import { canPrintBills, canTakeOrders } from '../lib/permissions';
 import LayoutView from '../components/LayoutView';
 import TableMergeDialog from '../components/TableMergeDialog';
 import TableUnmergeDialog from '../components/TableUnmergeDialog';
@@ -27,6 +28,8 @@ const TableView = () => {
   const navigate = useNavigate();
   const { posProfile, setSelectedTable, setSelectedOrderType } = usePOSStore();
   const user = useRootStore((state) => state.user);
+  const setOrderSearchQuery = useRootStore((state) => state.setOrderSearchQuery);
+  const setSelectedStatus = useRootStore((state) => state.setSelectedStatus);
   const showCaptainTransfer = canCaptainTransfer(user, posProfile);
   const isRestricted = isUserRestrictedFromTableOrders(user, posProfile);
 
@@ -166,6 +169,19 @@ const TableView = () => {
 
   const handleNavigateToPOS = (tableName: string) => {
     if (!selectedRoom) return;
+
+    // Cashiers don't take orders: a table opens its order in Orders, to settle it.
+    if (!canTakeOrders(posProfile)) {
+      const table = tables.find((item) => item.name === tableName);
+      if (!table?.occupied) {
+        showToast.error(t('errors.cashier_no_orders'));
+        return;
+      }
+      void setSelectedStatus('Draft');
+      setOrderSearchQuery(tableName);
+      navigate('/orders');
+      return;
+    }
 
     // Check if user is restricted from taking table orders
     if (isUserRestrictedFromTableOrders(user, posProfile)) {
@@ -384,7 +400,7 @@ const TableView = () => {
       showCaptainTransfer={showCaptainTransfer}
       onNavigate={() => handleNavigateToPOS(table.name)}
       onPreview={(event) => handlePreviewTable(table, event)}
-      onPrint={(event) => handlePrintTable(table, event)}
+      onPrint={canPrintBills(posProfile) ? (event) => handlePrintTable(table, event) : undefined}
       isPrinting={printingTable === table.name}
       isRestricted={isRestricted}
     />

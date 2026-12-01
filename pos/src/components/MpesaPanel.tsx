@@ -5,6 +5,11 @@ import { formatCurrency, parseFrappeError } from '@ury/core';
 import { getStkStatus, requestStk, searchReceived, type ReceivedPayment } from '../lib/mpesa-api';
 import { t } from '../i18n';
 
+/** Names and codes need 3 characters; an amount ("850", "1,500") searches at any length. */
+function tooShort(term: string): boolean {
+  return term.length > 0 && term.length < 3 && !/^[\d,.]+$/.test(term);
+}
+
 /** M-Pesa payments chosen for one mode of payment: received ones picked, or prompts paid. */
 export interface MpesaSelection {
   received: { name: string; code: string; amount: number }[];
@@ -60,7 +65,7 @@ const MpesaPanel = ({ posProfile, invoice, remaining, defaultPhone, canPrompt, s
   useEffect(() => {
     if (tab !== 'received') return;
     const term = search.trim();
-    if (term && term.length < 3) {
+    if (tooShort(term)) {
       setResults([]);
       return;
     }
@@ -182,7 +187,7 @@ const MpesaPanel = ({ posProfile, invoice, remaining, defaultPhone, canPrompt, s
             {!loading && listError && <p className="p-3 text-sm text-red-600">{listError}</p>}
             {!loading && !listError && results.length === 0 && (
               <p className="p-3 text-sm text-gray-500">
-                {search.trim().length > 0 && search.trim().length < 3 ? t('mpesa.type_more') : t('mpesa.none_received')}
+                {tooShort(search.trim()) ? t('mpesa.type_more') : t('mpesa.none_received')}
               </p>
             )}
             {!loading &&

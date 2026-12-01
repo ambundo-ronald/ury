@@ -107,31 +107,34 @@ class TestShiftHandover(FrappeTestCase):
 		frappe.db.set_value("URY Table", self.restaurant.table, "occupied", 0, update_modified=False)
 		frappe.db.commit()
 
-	def take_away(self, as_user):
+	def take_away(self, cashier):
+		"""A waiter takes a Take Away order during `cashier`'s shift: cashiers don't take orders."""
 		from ury.ury.doctype.ury_order.ury_order import sync_order
 
-		frappe.set_user(as_user)
+		waiter = add_staff("waiter", "URY Captain", self.restaurant)
+		frappe.set_user(waiter)
 		item = self.restaurant.item
 		order = sync_order(
 			items=[{"item": item.item, "item_name": item.item_name, "rate": item.rate, "qty": 1}],
-			cashier=None, owner=None, mode_of_payment="Cash", no_of_pax=1, last_invoice=None, waiter=as_user,
+			cashier=None, owner=None, mode_of_payment="Cash", no_of_pax=1, last_invoice=None, waiter=waiter,
 			pos_profile=self.restaurant.profile, invoice=None, order_type="Take Away",
 		)
 		frappe.set_user("Administrator")
 		return order["name"]
 
-	def pay(self, invoice, as_user):
+	def pay(self, invoice, as_user, extra_cash=0):
 		from ury.ury.api.ury_print import qz_print_update
 		from ury.ury.doctype.ury_order.ury_order import make_invoice
 
+		frappe.set_user(add_staff("waiter", "URY Captain", self.restaurant))
+		qz_print_update(invoice)  # the waiter prints the bill; the cashier takes payment
 		frappe.set_user(as_user)
-		qz_print_update(invoice)
 		total = frappe.db.get_value("POS Invoice", invoice, "rounded_total") or frappe.db.get_value(
 			"POS Invoice", invoice, "grand_total"
 		)
 		make_invoice(
 			customer=frappe.db.get_value("POS Invoice", invoice, "customer"),
-			payments=[{"mode_of_payment": "Cash", "amount": total}],
+			payments=[{"mode_of_payment": "Cash", "amount": total + extra_cash}],
 			cashier=None, pos_profile=self.restaurant.profile, owner=None, invoice=invoice,
 		)
 		frappe.set_user("Administrator")
@@ -160,6 +163,19 @@ class TestShiftHandover(FrappeTestCase):
 		self.assertEqual(closing_b.user, self.cashier_b)
 		self.assertEqual({row.pos_invoice for row in closing_b.pos_invoices}, {left_open})
 		self.assertTrue(frappe.db.get_value("POS Invoice", left_open, "consolidated_invoice"))
+
+	def test_change_given_back_is_not_counted_as_cash(self):
+		order = self.take_away(self.cashier_a)
+		total = frappe.db.get_value("POS Invoice", order, "rounded_total") or frappe.db.get_value(
+			"POS Invoice", order, "grand_total"
+		)
+		self.pay(order, self.cashier_a, extra_cash=150)  # 150 handed back as change
+
+		paid = frappe.get_all("Sales Invoice Payment", {"parent": order}, ["mode_of_payment", "amount"])
+		self.assertEqual([(p.mode_of_payment, p.amount) for p in paid], [("Cash", total)])
+		self.assertEqual(frappe.db.get_value("POS Invoice", order, "change_amount"), 0)
+		self.assertEqual(frappe.db.get_value("POS Invoice", order, "paid_amount"), total)
+		close_shift(self.first_session, self.cashier_a)  # don't leave it for the next test's closing
 
 	def test_explains_the_one_day_rule(self):
 		message = pos_session.explain_error(
