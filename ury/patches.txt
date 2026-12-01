@@ -8,3 +8,4 @@ ury.patches.v2_0.fix_waiter_order_slip_print_format
 ury.patches.v2_0.admin_permissions
 ury.patches.v3_0.set_pos_invoice_type
 ury.patches.v3_0.staff_without_desk_access
+ury.patches.v3_0.supervisor_role

@@ -110,6 +110,18 @@ class TestSignIn(StationTestCase):
 		self.assertEqual([(row.user, row.result) for row in log], [(self.juma, "Success")])
 		self.assertTrue(frappe.db.get_value("URY Waiter PIN", self.juma, "last_used"))
 
+	def test_a_supervisor_signs_in_with_a_pin_to_the_full_pos(self):
+		pin = utils.new_pin()
+		supervisor = utils.make_user("sam", roles=("URY Supervisor",)).name
+		utils.set_pin(supervisor, pin)
+		browser = Browser()
+
+		result = browser.sign_in(pin)
+
+		self.assertTrue(result["ok"], result)
+		self.assertEqual(result["redirect"], "/pos")
+		self.assertEqual(browser.logged_user(), supervisor)
+
 	def test_next_waiter_replaces_the_previous_session(self):
 		browser = Browser()
 		browser.sign_in(self.asha_pin)

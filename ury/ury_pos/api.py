@@ -1171,7 +1171,11 @@ def get_closing_invoices(start, end, pos_profile, user):
         set(frappe.get_roles(session_user)) & {"URY Manager", "System Manager"}
     )
     if not is_supervisor:
-        if user != session_user:
+        # A URY Supervisor (a manager inside the POS) may close another
+        # cashier's shift, but only in their own branch.
+        from ury.ury import roles
+
+        if user != session_user and not roles.is_manager():
             frappe.throw(_("You can only close your own POS session."), frappe.PermissionError)
         if frappe.db.get_value("POS Profile", pos_profile, "branch") != getBranch():
             frappe.throw(_("This POS Profile belongs to another branch."), frappe.PermissionError)

@@ -449,6 +449,7 @@ export const QuickActions: React.FC = () => {
                 options={[
                   { value: 'URY Captain', label: 'Waiter' },
                   { value: 'URY Cashier', label: 'Cashier' },
+                  { value: 'URY Supervisor', label: 'Supervisor' },
                   { value: 'URY Manager', label: 'Manager' },
                 ]}
               />

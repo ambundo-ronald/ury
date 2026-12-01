@@ -12,7 +12,7 @@ from frappe import _
 
 from ury.ury import roles
 
-URY_ROLES = ("URY Captain", "URY Cashier", "URY Manager", "URY Admin")
+URY_ROLES = ("URY Captain", "URY Cashier", "URY Supervisor", "URY Manager", "URY Admin")
 
 
 @frappe.whitelist()

@@ -29,6 +29,8 @@ const Header = () => {
   // Cashier and above (see ury.ury.roles); defaults to shown for an older profile.
   const canClosePOS = posProfile?.capabilities?.canClosePOS ?? true;
   const isManager = posProfile?.capabilities?.isManager ?? true;
+  // Supervisors manage inside the POS only: no /ury, no Desk.
+  const hasBackOffice = posProfile?.capabilities?.hasBackOffice ?? isManager;
   const { orderSearchQuery, setOrderSearchQuery } = useRootStore();
   const [orderSearchInput, setOrderSearchInput] = useState(orderSearchQuery);
 
@@ -187,8 +189,8 @@ const Header = () => {
                     {t('header.close_shift')}
                   </Button>
                   )}
-                  {/* /ury and the Desk are for managers and admins (see ury.ury.roles). */}
-                  {isManager && (
+                  {/* /ury and the Desk are for managers and admins, not supervisors (see ury.ury.roles). */}
+                  {hasBackOffice && (
                   <>
                   <Button
                     variant="ghost"

@@ -111,7 +111,7 @@ def sign_in(station=None, pin=None, device_token=None):
 
 	return {
 		"ok": True,
-		"redirect": landing_page(),
+		"redirect": landing_page(user),
 		"full_name": frappe.db.get_value("User", user, "full_name"),
 	}
 

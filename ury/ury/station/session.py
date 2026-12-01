@@ -30,8 +30,14 @@ def station_bill_printer() -> str | None:
 	return printer if printer and cint(enabled) else None
 
 
-def landing_page() -> str:
-	"""Where a waiter goes after signing in. Only ever a path on this site."""
+SUPERVISOR_LANDING_PAGE = "/pos"
+
+
+def landing_page(user: str | None = None) -> str:
+	"""Where a waiter goes after signing in. Only ever a path on this site.
+	A supervisor (a manager inside the POS) goes to the full POS."""
+	if user and "URY Supervisor" in frappe.get_roles(user):
+		return SUPERVISOR_LANDING_PAGE
 	path = get_settings().landing_page or ""
 	return path if path.startswith("/") and not path.startswith("//") else DEFAULT_LANDING_PAGE
 

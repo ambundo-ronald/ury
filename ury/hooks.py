@@ -116,6 +116,7 @@ ury_demo_transaction_doctypes = [
 # Waiters and cashiers have no Desk access; after logging in they go
 # straight to the POS instead of the portal.
 role_home_page = {
+	"URY Supervisor": "pos",
 	"URY Cashier": "pos",
 	"URY Captain": "pos/order",
 }

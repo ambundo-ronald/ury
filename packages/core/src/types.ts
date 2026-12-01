@@ -86,6 +86,8 @@ export interface ServerPOSCapabilities {
   canRemoveSentItems: boolean;
   removeNeedsApproval: boolean;
   isManager: boolean;
+  /** /ury and the Desk: managers and admins, not supervisors (a manager inside the POS only). */
+  hasBackOffice?: boolean;
   /** POS Profile setting: a waiter may add items (only add) to another waiter's table. */
   canAddToOtherTables?: boolean;
   /** Merging and unmerging tables, merging bills: cashiers and above, never waiters. */
