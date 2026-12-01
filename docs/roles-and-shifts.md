@@ -9,6 +9,7 @@ URY has four roles. Each level can do everything the level below it can.
 | URY Captain | Waiter | Take orders on their own tables, print the bill. The POS shows them POS, Tables and Orders only: no Dashboard, no Payment |
 | URY Cashier | Cashier | + take payment, open and close the till, transfer tables, see every table, the Dashboard |
 | URY Manager | Manager | + cancel orders and remove items already sent to the kitchen without approval, close another cashier's shift, reports, staff and PINs |
+| URY Supervisor | Supervisor | **A manager inside the POS only.** Everything a manager does at the POS: approve with their PIN, cancel orders and remove sent items without approval, take payment, close shifts, merge and move tables, the Dashboard. Signs in at a station with a PIN, like a waiter. No Desk, no `/ury` (reports, staff, setup) |
 | URY Admin | Admin | + restaurant setup, and everything in the Desk |
 
 - Taking payment and the Dashboard's figures are checked on the server too,
@@ -23,6 +24,14 @@ URY has four roles. Each level can do everything the level below it can.
   restricts.
 - Managers add staff in `/ury` > Users. They can give the Waiter, Cashier and
   Manager roles; only an admin can make someone an admin.
+
+## Setting up a supervisor
+
+1. **Add them:** in `/ury` > Users, add the person with the role **Supervisor**. Then add them to the Branch and the POS Profile, like other staff.
+2. **Sign-in PIN** (to open the POS at a station): in Desk > *URY Waiter PIN*, add their user and a PIN.
+3. **Approval PIN** (to approve a cashier's cancellation or a waiter's removal): in Desk > *URY Manager PIN*, add their user and a different PIN. A manager may set a supervisor's approval PIN, since supervisors have no Desk to do it themselves.
+
+At a station they type their sign-in PIN and land in the full POS (Dashboard, POS, Tables, Orders). Their document permissions are the waiter's and cashier's together, never the manager's back office: accounts, purchasing, stock, users and roles.
 
 ## Manager approval
 

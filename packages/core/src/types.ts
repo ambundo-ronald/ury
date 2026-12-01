@@ -86,4 +86,6 @@ export interface ServerPOSCapabilities {
   canRemoveSentItems: boolean;
   removeNeedsApproval: boolean;
   isManager: boolean;
+  /** /ury and the Desk: managers and admins, not supervisors (a manager inside the POS only). */
+  hasBackOffice?: boolean;
 }

@@ -228,3 +228,75 @@ class TestDeskAccess(RolesTestCase):
 			frappe.db.get_value("User", make_user("accountant", "URY Cashier", "Accounts User"), "user_type"),
 			"System User",
 		)
+
+
+class TestSupervisor(RolesTestCase):
+	"""URY Supervisor: a manager inside the POS only, signing in with a PIN."""
+
+	def test_manager_powers_at_the_pos(self):
+		supervisor = make_user("supervisor", "URY Supervisor")
+		self.assertTrue(roles.is_manager(user=supervisor))
+		caps = roles.pos_capabilities(user=supervisor)
+		self.assertEqual(caps["role_label"], "Supervisor")
+		for key in ("isManager", "canSettlePayment", "canViewDashboard", "canClosePOS", "canTransferCaptain"):
+			self.assertTrue(caps[key], key)
+		self.assertFalse(caps["cancelNeedsApproval"])
+		self.assertFalse(caps["removeNeedsApproval"])
+
+	def test_nothing_of_the_back_office(self):
+		from ury.ury.api.staff import save_staff_user
+		from ury.ury.report_api.utils import require_manager as require_report_access
+
+		supervisor = make_user("supervisor", "URY Supervisor")
+		self.assertFalse(roles.is_back_office_manager(user=supervisor))
+		self.assertEqual(roles.assignable_roles(user=supervisor), [])
+		frappe.set_user(supervisor)
+		self.assertRaises(frappe.PermissionError, require_report_access)
+		self.assertRaises(frappe.PermissionError, roles.require_manager)
+		self.assertRaises(frappe.PermissionError, save_staff_user, f"friend@{DOMAIN}", "Friend", "URY Captain")
+
+	def test_no_desk(self):
+		self.assertEqual(frappe.db.get_value("Role", "URY Supervisor", "desk_access"), 0)
+		self.assertEqual(
+			frappe.db.get_value("User", make_user("supervisor", "URY Supervisor"), "user_type"), "Website User"
+		)
+
+	def test_managers_give_the_role(self):
+		self.assertIn("URY Supervisor", roles.assignable_roles(user=make_user("manager", "URY Manager")))
+
+	def test_signs_in_with_a_pin_unlike_a_manager(self):
+		from ury.ury.station import eligibility
+
+		problem = eligibility.problem_for(make_user("supervisor", "URY Supervisor"))
+		self.assertNotIn("cannot sign in", problem or "")
+		self.assertNotIn("role", (problem or "").lower())
+		self.assertIn("cannot sign in with a PIN", eligibility.problem_for(make_user("manager", "URY Manager")))
+
+	def test_document_permissions_are_the_pos_ones_only(self):
+		supervisor = make_user("supervisor", "URY Supervisor")
+		for doctype, ptype in (
+			("POS Invoice", "create"),
+			("POS Invoice", "submit"),
+			("POS Invoice", "print"),
+			("POS Opening Entry", "create"),
+			("POS Closing Entry", "submit"),
+			("URY KOT", "create"),
+		):
+			self.assertTrue(frappe.has_permission(doctype, ptype, user=supervisor), f"{doctype} {ptype}")
+		for doctype, ptype in (
+			("Purchase Invoice", "read"),
+			("Journal Entry", "read"),
+			("User", "create"),
+			("Role", "write"),
+			("URY Waiter PIN", "read"),
+			("URY Restaurant", "create"),
+		):
+			self.assertFalse(frappe.has_permission(doctype, ptype, user=supervisor), f"{doctype} {ptype}")
+
+	def test_a_manager_sets_the_supervisors_approval_pin(self):
+		supervisor = make_user("supervisor", "URY Supervisor")
+		frappe.set_user(make_user("manager", "URY Manager"))
+		doc = frappe.get_doc({"doctype": "URY Manager PIN", "user": supervisor, "new_pin": "735194", "enabled": 1})
+		doc.insert(ignore_permissions=True)
+		self.assertTrue(doc.pin_hash)
+		frappe.db.rollback()
