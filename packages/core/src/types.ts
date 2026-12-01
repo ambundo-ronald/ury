@@ -86,4 +86,8 @@ export interface ServerPOSCapabilities {
   canRemoveSentItems: boolean;
   removeNeedsApproval: boolean;
   isManager: boolean;
+  /** Waiters and managers; cashiers see Dashboard, Tables and Orders only. */
+  canTakeOrders?: boolean;
+  /** Printing an unpaid bill: waiters and managers, not cashiers. */
+  canPrintBills?: boolean;
 }

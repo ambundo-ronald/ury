@@ -1,9 +1,8 @@
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
 import AppLayout from './components/AppLayout';
 import Orders from './pages/Orders';
-import POS from './pages/POS';
 import Table from './pages/Table';
-import { DashboardRoute, HomeRedirect } from './components/DashboardRoute';
+import { DashboardRoute, HomeRedirect, MenuRoute } from './components/DashboardRoute';
 import Settings from './pages/Settings';
 import AuthGuard from './components/AuthGuard';
 import POSOpeningProvider from './components/POSOpeningProvider';
@@ -50,7 +49,7 @@ function App() {
                 <Route element={<AppLayout />}>
                   <Route index element={<HomeRedirect />} />
                   <Route path="/dashboard" element={<DashboardRoute />} />
-                  <Route path="/pos" element={<POS />} />
+                  <Route path="/pos" element={<MenuRoute />} />
                   <Route path="/tables" element={<Table />} />
                   <Route path="/orders" element={<Orders />} />
                   <Route path="/settings" element={<Settings />} />
