@@ -605,41 +605,6 @@ class TestSyncOrderHardening(FrappeTestCase):
     @patch("ury.ury.doctype.ury_order.ury_order.frappe.get_doc")
     @patch("ury.ury.doctype.ury_order.ury_order.frappe.get_roles")
     @patch("ury.ury.doctype.ury_order.ury_order.frappe.session")
-    def test_denies_modification_of_billed_invoice_for_non_billing_user(
-        self, mock_session, mock_get_roles, mock_get_doc, mock_has_permission, mock_get_order_invoice
-    ):
-        mock_invoice = MagicMock()
-        mock_invoice.name = "POS-INV-001"
-        mock_invoice.waiter = "captain_a@example.com"  # is_mine True
-        mock_invoice.invoice_printed = 1  # already billed/printed
-        mock_get_order_invoice.return_value = mock_invoice
-
-        mock_pos_profile = _make_pos_profile()  # not a billing user
-        mock_get_doc.return_value = mock_pos_profile
-
-        mock_get_roles.return_value = ["URY Captain"]
-        mock_session.user = "captain_a@example.com"
-        mock_has_permission.return_value = True
-
-        with self.assertRaises(frappe.PermissionError) as context:
-            sync_order(
-                items="[]",
-                cashier="fake_cashier",
-                owner="fake_owner",
-                mode_of_payment="Cash",
-                customer="Test Customer",
-                no_of_pax=2,
-                last_invoice=None,
-                waiter="fake_waiter",
-                pos_profile="Test Profile",
-            )
-        self.assertIn("already been billed", str(context.exception))
-
-    @patch("ury.ury.doctype.ury_order.ury_order.get_order_invoice")
-    @patch("ury.ury.doctype.ury_order.ury_order.frappe.has_permission")
-    @patch("ury.ury.doctype.ury_order.ury_order.frappe.get_doc")
-    @patch("ury.ury.doctype.ury_order.ury_order.frappe.get_roles")
-    @patch("ury.ury.doctype.ury_order.ury_order.frappe.session")
     def test_denies_dine_in_for_table_order_restricted_role(
         self, mock_session, mock_get_roles, mock_get_doc, mock_has_permission, mock_get_order_invoice
     ):

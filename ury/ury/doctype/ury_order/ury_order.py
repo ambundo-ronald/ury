@@ -7,7 +7,7 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import flt
 from erpnext.controllers.queries import item_query
-from ury.ury import approvals, pos_session, roles
+from ury.ury import approvals, pos_session, roles, waiter_credit
 from ury.ury_pos.api import getBranch, getBranchRoom, getRoom, posOpening
 from ury.ury.api.ury_kot_generate import kot_execute
 from ury.ury.api.ury_kot_generate import process_items_for_cancel_kot
@@ -24,8 +24,17 @@ def merge_free_tables(table1, table2):
     return merge_tables_batch(table1, [table2])
 
 
+def _require_table_management_for(table):
+    """Merging and unmerging tables is for cashiers and above (or a role the
+    POS Profile allows to transfer tables), never waiters."""
+    branch = frappe.db.get_value("URY Table", table, "branch")
+    profile = branch and frappe.db.get_value("POS Profile", {"branch": branch, "disabled": 0}, "name")
+    roles.require_table_management(profile or None)
+
+
 @frappe.whitelist()
 def merge_tables_batch(anchor_table, tables):
+    _require_table_management_for(anchor_table)
 
     if isinstance(tables, str):
         tables = json.loads(tables)
@@ -463,6 +472,7 @@ def _has_open_pos_invoices_for_cluster(tables):
 
 @frappe.whitelist()
 def unmerge_tables(table):
+    _require_table_management_for(table)
 
     cluster = _get_cluster_table_names(
         table
@@ -926,9 +936,15 @@ def _order_ownership_flags(invoice, pos_profile_name=None):
     is_super_user = frappe.session.user == "Administrator" or "System Manager" in frappe.get_roles()
 
     can_view = is_super_user or ((is_mine or has_elevated_access or is_billing_user) if order_exists else True)
+    # A waiter adding to another waiter's table, when the POS Profile allows it.
+    is_helper = bool(
+        order_exists and not can_view and pos_profile_name and waiter_credit.can_add_to_others(pos_profile_name)
+    )
+    can_view = can_view or is_helper
 
-    invoice_billed = order_exists and bool(invoice.get("invoice_printed"))
-    can_modify = is_super_user or (can_view and (not invoice_billed or is_billing_user))
+    # A printed bill can still take more items until it is paid (the bill is
+    # then out of date and printed again): see sync_order.
+    can_modify = can_view
 
     return {
         "is_mine": is_mine,
@@ -936,6 +952,7 @@ def _order_ownership_flags(invoice, pos_profile_name=None):
         "is_billing_user": is_billing_user,
         "can_view": can_view,
         "can_modify": can_modify,
+        "is_helper": is_helper,
     }
 
 
@@ -1118,6 +1135,10 @@ def get_table_order_context(table):
         can_view = is_mine or has_elevated_access or is_billing_user
     else:
         can_view = True
+    # A waiter adding to another waiter's table, when the POS Profile allows
+    # it: they may view and add, not reduce, remove or print the bill.
+    is_helper = bool(order) and not can_view and waiter_credit.can_add_to_others(pos_profile)
+    can_view = can_view or is_helper
 
     # Room scoping: _enforce_order_access() (used by get_order_invoice/
     # sync_order) additionally requires the acting user's assigned room to
@@ -1139,14 +1160,15 @@ def get_table_order_context(table):
             if assigned_rooms is not None and None not in assigned_rooms and table_room not in assigned_rooms:
                 can_view = False
 
-    invoice_billed = bool(order) and order.get("invoice_printed") == 1
-    can_modify = can_view and (not order or not invoice_billed or is_billing_user)
+    # A printed bill can still take more items until it is paid (it is then
+    # out of date and printed again): see sync_order.
+    can_modify = can_view
 
-    # Sent items can always be reduced or removed by whoever may modify the
-    # order; below manager the server then asks for a manager's approval PIN
-    # (see ury.ury.approvals), so the POS shows the controls.
-    can_reduce_items = can_modify
-    can_remove_items = can_modify
+    # Sent items can be reduced or removed by whoever may modify the order,
+    # except a waiter only helping on another waiter's table; below manager
+    # the server then asks for a manager's approval PIN (see ury.ury.approvals).
+    can_reduce_items = can_modify and not is_helper
+    can_remove_items = can_modify and not is_helper
 
     can_transfer_table = can_modify and has_elevated_access
 
@@ -1173,6 +1195,7 @@ def get_table_order_context(table):
     can_print_bill = (
         bool(order)
         and can_view
+        and not is_helper
         and frappe.has_permission("POS Invoice", "print", doc=invoice)
     )
 
@@ -1202,6 +1225,8 @@ def get_table_order_context(table):
         "reprint_kot": can_reprint_kot,
         "settle": can_settle,
         "cancel": can_cancel,
+        # Another waiter's table: this waiter may only add items.
+        "add_only": is_helper,
     }
 
     return {
@@ -1336,24 +1361,16 @@ def sync_order(
     approval_pin=None,
     approval_reason=None,
 ):
-    
+    # Cashiers settle bills; taking or changing orders is for waiters and managers.
+    roles.require_order_taking()
+
     user_role = frappe.get_roles()
     posprofile = frappe.get_doc("POS Profile", pos_profile)
     
     billing_user = roles.can_bill(user_role, posprofile)
 
-    # Check if the last invoice was already billed
-    if (
-        last_invoice
-        and frappe.db.get_value("POS Invoice", last_invoice, "invoice_printed") == 1
-        and (not billing_user)
-    ):
-        frappe.msgprint(
-            title="Invoice Already Billed",
-            indicator="red",
-            msg=("This order has already been billed. Please reload the page."),
-        )
-        return {"status": "Failure"}
+    # An order whose bill was printed can still take more items until it is
+    # paid (the guest asks for a soda): see "bill out of date" below.
 
     invoice = get_order_invoice(table, invoice,order_type)
 
@@ -1361,22 +1378,20 @@ def sync_order(
         frappe.throw(_("Not permitted to modify this order"), frappe.PermissionError)
 
     # Reuse Phase 2's ownership formula (_has_role + is_mine/elevated/billing)
-    # directly: block a Captain from modifying another Captain's table order,
-    # and block modification of an already-billed/printed invoice unless the
-    # acting user holds billing access. Only applies once an order actually
-    # exists — a brand-new invoice has no owner or billed state to protect.
+    # directly: block a Captain from modifying another Captain's table order.
+    # Only applies once an order actually exists — a brand-new invoice has no
+    # owner to protect.
     elevated_user = roles.can_manage_tables(user_role, posprofile)
+    # A waiter adding to another waiter's table (POS Profile setting): they may
+    # only add, and are credited with what they add (see ury.ury.waiter_credit).
+    is_helper = False
     if invoice.name:
         is_mine = frappe.session.user == invoice.waiter
         can_view_order = is_mine or elevated_user or billing_user
+        if not can_view_order and waiter_credit.can_add_to_others(posprofile):
+            can_view_order = is_helper = True
         if not can_view_order:
             frappe.throw(_("Not permitted to modify this order"), frappe.PermissionError)
-
-        if bool(invoice.invoice_printed) and not billing_user:
-            frappe.throw(
-                _("This order has already been billed and cannot be modified."),
-                frappe.PermissionError,
-            )
 
     # role_restricted_for_table_order enforcement + requested-table
     # branch/room validation. Applies to both new and existing orders since
@@ -1595,6 +1610,8 @@ def sync_order(
             for item_code, prev_qty in previous_qty_by_item.items()
             if requested_qty_by_item.get(item_code, 0) < prev_qty
         }
+        if is_helper:
+            waiter_credit.refuse_reductions_by_helper(invoice, reduced)
         if reduced:
             approvals.approve(
                 approvals.REMOVE_SENT_ITEMS,
@@ -1613,6 +1630,17 @@ def sync_order(
     priced_items = price_items_for_invoice(items, price_list, pos_profile, invoice.branch, menu)
     for item_dict in priced_items:
         invoice.append("items", item_dict)
+
+    # Each waiter is credited with the items they added.
+    previous_qty = {}
+    for prev in past_item:
+        previous_qty[prev["item_code"]] = previous_qty.get(prev["item_code"], 0) + flt(prev["qty"])
+    waiter_credit.update_credits(invoice, previous_qty, priced_items)
+
+    # Bill out of date: the printed bill no longer matches the order, so it
+    # must be printed again before payment, and the guests are still seated.
+    if invoice.name and invoice.invoice_printed:
+        invoice.invoice_printed = 0
 
     try:
         invoice.save()
@@ -2038,6 +2066,25 @@ def _validate_additional_discount(additional_discount, pos_profile):
 
 
 # Method for URY POS
+def keep_change_out_of_cash(payments, bill):
+    """Change handed back comes out of the cash taken: Cash 1,000 on an 850 bill
+    is recorded as Cash 850, so the till, the closing and the ledger count
+    only the cash kept. Change left over after the cash (an M-Pesa payment
+    bigger than the bill) stays as ERPNext's change amount."""
+    change = sum(flt(d["amount"]) for d in payments) - flt(bill)
+    if change <= 0.005:
+        return payments
+    for d in reversed(payments):
+        if change <= 0.005:
+            break
+        if frappe.get_cached_value("Mode of Payment", d["mode_of_payment"], "type") != "Cash":
+            continue
+        take = min(flt(d["amount"]), change)
+        d["amount"] = flt(flt(d["amount"]) - take, 2)
+        change -= take
+    return [d for d in payments if flt(d["amount"]) > 0]
+
+
 @frappe.whitelist()
 def make_invoice(customer, payments, cashier, pos_profile,owner, additionalDiscount=None, table=None, invoice=None):
     # Waiters never take payment (see ury.ury.roles).
@@ -2123,6 +2170,7 @@ def make_invoice(customer, payments, cashier, pos_profile,owner, additionalDisco
 
         invoice.flags.ignore_payment_sync = True
     else:
+        payments = keep_change_out_of_cash(payments, flt(invoice.rounded_total) or flt(invoice.grand_total))
         for d in payments:
             invoice.append(
                 "payments",

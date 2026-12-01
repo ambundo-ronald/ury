@@ -16,6 +16,8 @@ standard_format = "templates/print_formats/standard.html"
 
 from frappe.www.printview import validate_print_permission
 
+from ury.ury import roles as ury_roles
+
 
 @frappe.whitelist()
 def network_printing(
@@ -27,6 +29,7 @@ def network_printing(
     no_letterhead=0,
 ):
     validate_print_permission(frappe.get_doc(doctype, name))
+    ury_roles.require_bill_printing(doctype, name)
 
     from ury.ury.printing import queue
 
@@ -118,6 +121,7 @@ def select_network_printer(pos_profile, invoice_id):
     invoice_doc = frappe.get_doc("POS Invoice", invoice_id)
     if not frappe.has_permission("POS Invoice", "write", doc=invoice_doc):
         frappe.throw(_("Not permitted to print this invoice"), frappe.PermissionError)
+    ury_roles.require_bill_printing("POS Invoice", invoice_id)
 
     table = frappe.db.get_value("POS Invoice", invoice_id, "restaurant_table")
     print_format = frappe.db.get_value("POS Profile", pos_profile, "print_format")
@@ -161,6 +165,7 @@ def select_network_printer(pos_profile, invoice_id):
 
 @frappe.whitelist()
 def qz_print_update(invoice):
+    ury_roles.require_bill_printing("POS Invoice", invoice)
     try:
         invoice_doc = frappe.get_doc("POS Invoice", invoice)
         if not frappe.has_permission("POS Invoice", "write", doc=invoice_doc):

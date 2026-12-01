@@ -120,7 +120,8 @@ def search_received(pos_profile, search=None):
 
 	With no search text: those from the last few hours, newest first. With
 	text (3 characters or more): matching name, phone, M-Pesa code or account
-	reference, any age."""
+	reference, any age. A number of any length (e.g. "850" or "1,500") also
+	matches the amount exactly."""
 	profile = _require_cashier(pos_profile)
 	if not installed():
 		return []
@@ -132,15 +133,18 @@ def search_received(pos_profile, search=None):
 	search = (search or "").strip()
 	or_filters = None
 	if search:
-		if len(search) < 3:
+		amount = _as_amount(search)
+		if len(search) < 3 and amount is None:
 			return []
 		like = f"%{search}%"
-		or_filters = {
-			"full_name": ["like", like],
-			"msisdn": ["like", like],
-			"transid": ["like", like],
-			"billrefnumber": ["like", like],
-		}
+		or_filters = [
+			[C2B, "full_name", "like", like],
+			[C2B, "msisdn", "like", like],
+			[C2B, "transid", "like", like],
+			[C2B, "billrefnumber", "like", like],
+		]
+		if amount is not None:
+			or_filters.append([C2B, "transamount", "=", amount])
 	else:
 		filters["creation"] = [">=", add_to_date(now_datetime(), hours=-RECENT_HOURS)]
 
@@ -164,6 +168,16 @@ def search_received(pos_profile, search=None):
 		}
 		for r in rows
 	]
+
+
+def _as_amount(text):
+	"""The amount typed into the search, or None: "1,500", "KES 850" and "850.00" all count."""
+	cleaned = text.upper().replace("KES", "").replace("KSH", "").replace(",", "").strip()
+	try:
+		value = float(cleaned)
+	except ValueError:
+		return None
+	return value if value > 0 else None
 
 
 def _mask_phone(msisdn) -> str:

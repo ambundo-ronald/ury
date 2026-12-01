@@ -17,7 +17,7 @@ import OrderActionsMenu from '../components/OrderActionsMenu';
 import SplitGroupPanel from '../components/SplitGroupPanel';
 import MergedBillPanel from '../components/MergedBillPanel';
 import { printOrder } from '../lib/print';
-import { canSettlePayment } from '../lib/permissions';
+import { canMergeTables, canPrintBills, canSettlePayment, canTakeOrders } from '../lib/permissions';
 import { call } from '@ury/core';
 import { useManagerApproval } from '../components/ManagerApproval';
 import { splitBill } from '../lib/order-api';
@@ -128,8 +128,9 @@ export default function Orders() {
     if (!isOrderEditable(selectedOrder.status)) return false;
     if (isMergedBill(selectedOrder)) return false;
     if (isSecondaryMergedBill) return false;
-    return true;
-  }, [selectedOrder, selectedOrderItems, isSecondaryMergedBill]);
+    // Merging bills is for cashiers and above, never waiters.
+    return canMergeTables(posStore.posProfile);
+  }, [selectedOrder, selectedOrderItems, isSecondaryMergedBill, posStore.posProfile]);
 
   const selectedOrderTotals = useMemo(() => {
     if (!selectedOrder) {
@@ -256,6 +257,7 @@ export default function Orders() {
         table: order.restaurant_table || null,
         room: order.custom_restaurant_room || null,
         items,
+        modified: order.modified,
       });
 
       // Redirect to POS page
@@ -623,16 +625,18 @@ export default function Orders() {
                         showSplitBill={canSplitBill}
                         onSplitBill={() => setShowSplitDialog(true)}
                       />
-                      <button
-                        type="button"
-                        className="inline-flex items-center justify-center rounded-md p-2 bg-gray-100 hover:bg-gray-200 text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                        aria-label="Edit order"
-                        onClick={handleEditOrder}
-                        disabled={editLoading}
-                      >
-                        <Pencil className="w-4 h-4" />
-                        {editLoading && <span className="ms-2 text-xs">{t('common.loading')}</span>}
-                      </button>
+                      {canTakeOrders(posStore.posProfile) && (
+                        <button
+                          type="button"
+                          className="inline-flex items-center justify-center rounded-md p-2 bg-gray-100 hover:bg-gray-200 text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                          aria-label="Edit order"
+                          onClick={handleEditOrder}
+                          disabled={editLoading}
+                        >
+                          <Pencil className="w-4 h-4" />
+                          {editLoading && <span className="ms-2 text-xs">{t('common.loading')}</span>}
+                        </button>
+                      )}
                       {canCancelInvoice && (
                         <button
                           type="button"
@@ -790,17 +794,19 @@ export default function Orders() {
             {/* Sticky Bottom Section - Single Row: Print | Payment | Total */}
             <div className="border-t border-gray-200 p-6 bg-gray-50 sticky bottom-0 start-0 end-0 z-10">
               <div className="flex items-center gap-3 w-full">
-                {/* Print Icon Button */}
-                <Button
-                  variant="outline"
-                  size="icon"
-                  className="flex-shrink-0"
-                  onClick={handlePrintOrder}
-                  aria-label="Print"
-                  disabled={isPrinting}
-                >
-                  {isPrinting ? <Spinner className="w-5 h-5" hideMessage  message={t('common.loading')} /> : <Printer className="w-5 h-5" />}
-                </Button>
+                {/* Print Icon Button: not for cashiers, the waiter prints the bill */}
+                {canPrintBills(posStore.posProfile) && (
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    className="flex-shrink-0"
+                    onClick={handlePrintOrder}
+                    aria-label="Print"
+                    disabled={isPrinting}
+                  >
+                    {isPrinting ? <Spinner className="w-5 h-5" hideMessage  message={t('common.loading')} /> : <Printer className="w-5 h-5" />}
+                  </Button>
+                )}
                 {/* Payment Button - cashiers and managers, for Draft, Unbilled and Recently Paid orders */}
                 {isOrderEditable(selectedOrder.status) && canSettlePayment(posStore.posProfile) && (
                   <Button

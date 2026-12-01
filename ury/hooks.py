@@ -116,6 +116,7 @@ ury_demo_transaction_doctypes = [
 # Waiters and cashiers have no Desk access; after logging in they go
 # straight to the POS instead of the portal.
 role_home_page = {
+	"URY Supervisor": "pos",
 	"URY Cashier": "pos",
 	"URY Captain": "pos/order",
 }
@@ -434,6 +435,8 @@ fixtures = [
                     "POS Profile-custom_deduct_recipe_ingredients",
                     "POS Profile-custom_ingredients_warehouse",
                     "Stock Entry-custom_pos_closing_entry",
+                    "POS Profile-custom_waiters_add_to_other_tables",
+                    "POS Invoice-custom_waiter_credits",
                     "Printer Settings-kot_print_format_",
                     "Printer Settings-kot",
                     "POS Profile-kot_naming_series",

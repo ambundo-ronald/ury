@@ -4,7 +4,7 @@ import { AlertTriangle, Layout, Square } from 'lucide-react';
 import { usePOSStore } from '../store/pos-store';
 import { useRootStore } from '../store/root-store';
 import { getRooms, getTables, getTableCount, getVacantTablesForBranch, mergeTablesBatch, unmergeTables, type Room, type Table } from '../lib/table-api';
-import { getMergeGroupMembers, formatMergedTableLabelFromGroup, getTableRenderGroups, sortTablesByMergeGroups } from '../lib/table-utils';
+import { filterTablesBySearch, getMergeGroupMembers, formatMergedTableLabelFromGroup, getTableRenderGroups, sortTablesByMergeGroups } from '../lib/table-utils';
 import { Spinner } from '@ury/ui';
 import { Button } from '@ury/ui';
 import { Badge } from '@ury/ui';
@@ -15,6 +15,7 @@ import { resolvePrintFormat } from '../lib/invoice-api';
 import { canCaptainTransfer, isUserRestrictedFromTableOrders } from '@ury/core';
 import { showToast } from '@ury/ui';
 import { t } from '../i18n';
+import { canMergeTables, canPrintBills, canTakeOrders } from '../lib/permissions';
 import LayoutView from '../components/LayoutView';
 import TableMergeDialog from '../components/TableMergeDialog';
 import TableUnmergeDialog from '../components/TableUnmergeDialog';
@@ -25,8 +26,10 @@ import MergeLinkConnector from '../components/MergeLinkConnector';
 
 const TableView = () => {
   const navigate = useNavigate();
-  const { posProfile, setSelectedTable, setSelectedOrderType } = usePOSStore();
+  const { posProfile, setSelectedTable, setSelectedOrderType, tableSearchQuery } = usePOSStore();
   const user = useRootStore((state) => state.user);
+  const setOrderSearchQuery = useRootStore((state) => state.setOrderSearchQuery);
+  const setSelectedStatus = useRootStore((state) => state.setSelectedStatus);
   const showCaptainTransfer = canCaptainTransfer(user, posProfile);
   const isRestricted = isUserRestrictedFromTableOrders(user, posProfile);
 
@@ -166,6 +169,19 @@ const TableView = () => {
 
   const handleNavigateToPOS = (tableName: string) => {
     if (!selectedRoom) return;
+
+    // Cashiers don't take orders: a table opens its order in Orders, to settle it.
+    if (!canTakeOrders(posProfile)) {
+      const table = tables.find((item) => item.name === tableName);
+      if (!table?.occupied) {
+        showToast.error(t('errors.cashier_no_orders'));
+        return;
+      }
+      void setSelectedStatus('Draft');
+      setOrderSearchQuery(tableName);
+      navigate('/orders');
+      return;
+    }
 
     // Check if user is restricted from taking table orders
     if (isUserRestrictedFromTableOrders(user, posProfile)) {
@@ -354,7 +370,10 @@ const TableView = () => {
     });
   }, [mergeSourceTable, tables]);
 
-  const tablesToDisplay = useMemo(() => sortTablesByMergeGroups(tables), [tables]);
+  const tablesToDisplay = useMemo(
+    () => sortTablesByMergeGroups(filterTablesBySearch(tables, tableSearchQuery)),
+    [tables, tableSearchQuery]
+  );
 
   const unmergeGroupMembers = useMemo(() => {
     if (!unmergeSourceTable) return [];
@@ -377,14 +396,14 @@ const TableView = () => {
       className={className}
       menuOpen={menuOpenForTable === table.name}
       onMenuOpenChange={(open) => setMenuOpenForTable(open ? table.name : null)}
-      onMerge={() => setMergeSourceTable(table)}
-      onUnmerge={() => setUnmergeSourceTable(table)}
+      onMerge={canMergeTables(posProfile) ? () => setMergeSourceTable(table) : undefined}
+      onUnmerge={canMergeTables(posProfile) ? () => setUnmergeSourceTable(table) : undefined}
       onTransferTable={canTransferTable ? () => void handleOpenTransferTable(table) : undefined}
       onTransferCaptain={() => void handleOpenCaptainTransfer(table)}
       showCaptainTransfer={showCaptainTransfer}
       onNavigate={() => handleNavigateToPOS(table.name)}
       onPreview={(event) => handlePreviewTable(table, event)}
-      onPrint={(event) => handlePrintTable(table, event)}
+      onPrint={canPrintBills(posProfile) ? (event) => handlePrintTable(table, event) : undefined}
       isPrinting={printingTable === table.name}
       isRestricted={isRestricted}
     />
