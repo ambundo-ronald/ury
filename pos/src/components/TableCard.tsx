@@ -28,7 +28,8 @@ interface TableCardProps {
   showCaptainTransfer?: boolean;
   onNavigate: () => void;
   onPreview: (event: MouseEvent<HTMLButtonElement>) => void;
-  onPrint: (event: MouseEvent<HTMLButtonElement>) => void;
+  /** Left out for cashiers: the waiter prints the bill. */
+  onPrint?: (event: MouseEvent<HTMLButtonElement>) => void;
   isPrinting: boolean;
   isRestricted?: boolean;
 }
@@ -158,6 +159,7 @@ const TableCard = ({
               <Eye className="h-3 w-3" />
               Preview
             </button>
+            {onPrint && (
             <button
               onClick={onPrint}
               disabled={isPrinting}
@@ -175,6 +177,7 @@ const TableCard = ({
                 </>
               )}
             </button>
+            )}
           </>
         ) : null}
       </div>

@@ -641,7 +641,11 @@ def searchPosInvoice(query,status):
         or_filters=[
             ["name", "like", f"%{query}%"],
             ["customer", "like", f"%{query}%"],
+            ["customer_name", "like", f"%{query}%"],
             ["mobile_number", "like", f"%{query}%"],
+            ["restaurant_table", "like", f"%{query}%"],
+            ["custom_ury_order_number", "like", f"%{query}%"],
+            ["waiter", "like", f"%{query}%"],
         ],
         fields=[
             "name",

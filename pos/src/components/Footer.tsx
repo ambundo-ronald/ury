@@ -9,14 +9,14 @@ import {
 import { cn } from '@ury/ui';
 import { t } from '../i18n';
 import { usePOSStore } from '../store/pos-store';
-import { canViewDashboard } from '../lib/permissions';
+import { canTakeOrders, canViewDashboard } from '../lib/permissions';
 
 const Footer = () => {
   const posProfile = usePOSStore((state) => state.posProfile);
 
   const navItems = [
     { icon: LayoutDashboard, label: t('footer.dashboard'), path: '/dashboard', hidden: !canViewDashboard(posProfile) },
-    { icon: LayoutGrid, label: t('footer.pos'), path: '/pos' },
+    { icon: LayoutGrid, label: t('footer.pos'), path: '/pos', hidden: !canTakeOrders(posProfile) },
     { icon: Table, label: t('footer.tables'), path: '/tables' },
     { icon: ClipboardList, label: t('footer.orders'), path: '/orders' },
     { icon: Settings, label: t('footer.settings'), path: '/settings', hidden: true },

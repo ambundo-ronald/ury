@@ -142,6 +142,34 @@ def require_dashboard_permission():
 		frappe.throw(frappe._("Only a cashier or manager can see the dashboard."), frappe.PermissionError)
 
 
+def is_cashier_only(user=None) -> bool:
+	"""A cashier who is not a manager: they settle bills, they don't take or print them."""
+	return level(None, user) == CASHIER
+
+
+def can_take_orders(user=None) -> bool:
+	"""The menu and new or changed orders: waiters, managers and admins, not cashiers."""
+	return not is_cashier_only(user)
+
+
+def require_order_taking():
+	if not can_take_orders():
+		frappe.throw(frappe._("Cashiers don't take orders. Ask a waiter or a manager."), frappe.PermissionError)
+
+
+def can_print_bill(user=None) -> bool:
+	"""Printing an unpaid bill: waiters, managers and admins, not cashiers."""
+	return not is_cashier_only(user)
+
+
+def require_bill_printing(doctype, name):
+	"""Refuse a cashier printing an unpaid bill; a paid invoice's receipt may still print."""
+	if can_print_bill() or doctype != "POS Invoice":
+		return
+	if frappe.db.get_value(doctype, name, "docstatus") == 0:
+		frappe.throw(frappe._("Cashiers don't print bills. The waiter prints the bill."), frappe.PermissionError)
+
+
 def pos_capabilities(pos_profile=None, user=None) -> dict:
 	"""What the POS should offer this user. Server checks use the same rules."""
 	roles = _roles(None, user)
@@ -171,4 +199,6 @@ def pos_capabilities(pos_profile=None, user=None) -> dict:
 		"canRemoveSentItems": True,
 		"removeNeedsApproval": user_level < MANAGER,
 		"isManager": user_level >= MANAGER,
+		"canTakeOrders": user_level != CASHIER,
+		"canPrintBills": user_level != CASHIER,
 	}
