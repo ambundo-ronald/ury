@@ -11,7 +11,7 @@ import {
 import { cn } from '@ury/ui';
 import { t } from '../i18n';
 import { usePOSStore } from '../store/pos-store';
-import { canViewDashboard } from '../lib/permissions';
+import { canTakeOrders, canViewDashboard } from '../lib/permissions';
 import { getBranchReservationSettings } from '../lib/table-api';
 
 const Footer = () => {
@@ -45,7 +45,7 @@ const Footer = () => {
 
   const navItems = [
     { icon: LayoutDashboard, label: t('footer.dashboard'), path: '/dashboard', hidden: !canViewDashboard(posProfile) },
-    { icon: LayoutGrid, label: t('footer.pos'), path: '/pos' },
+    { icon: LayoutGrid, label: t('footer.pos'), path: '/pos', hidden: !canTakeOrders(posProfile) },
     { icon: Table, label: t('footer.tables'), path: '/tables' },
     ...(reservationEnabled
       ? [{ icon: BookLock, label: t('footer.reservations') || 'Reservations', path: '/reservations' }]

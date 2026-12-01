@@ -7,6 +7,10 @@ from ury.ury.station import pin as pin_rules
 
 
 class URYManagerPIN(Document):
+	def _manager_setting_supervisor_pin(self):
+		"""Supervisors have no Desk to set their own PIN: their manager sets it."""
+		return roles.is_back_office_manager() and not roles.is_back_office_manager(user=self.user)
+
 	def validate(self):
 		new_pin = self.new_pin
 		# Clear it before anything is written, so the PIN itself never
@@ -15,7 +19,7 @@ class URYManagerPIN(Document):
 
 		if not roles.is_manager(user=self.user):
 			frappe.throw(_("Only a manager or admin can have an approval PIN."))
-		if self.user != frappe.session.user and not roles.is_admin():
+		if self.user != frappe.session.user and not roles.is_admin() and not self._manager_setting_supervisor_pin():
 			# Otherwise one manager could set another's PIN and approve in their name.
 			frappe.throw(_("You can only set your own approval PIN."), frappe.PermissionError)
 

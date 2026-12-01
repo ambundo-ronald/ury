@@ -216,6 +216,11 @@ def setup_role_permissions():
 		for doctype, perms in doctypes:
 			apply_permissions(doctype, role, perms)
 
+	# URY Supervisor: the waiter's and cashier's document permissions.
+	from ury.ury import supervisor_permissions
+
+	supervisor_permissions.apply()
+
 	frappe.clear_cache()
 
 def apply_permissions(doctype, role, perms):

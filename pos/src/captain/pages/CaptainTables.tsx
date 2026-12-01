@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AlertTriangle, Square } from 'lucide-react';
-import { Button, Spinner, showToast } from '@ury/ui';
+import { Button, Input, Spinner, showToast } from '@ury/ui';
+import { t } from '../../i18n';
 import { useCaptainContext } from '../hooks/useCaptainContext';
 import { getRooms, getTables, checkTableReservation, type Room, type Table } from '../../lib/table-api';
 import { getTableOrder } from '../../lib/order-api';
-import { getMergeGroupMembers, sortTablesByMergeGroups, formatReservationTime, isReservationLockWindowActive } from '../../lib/table-utils';
+import { filterTablesBySearch, getMergeGroupMembers, sortTablesByMergeGroups, formatReservationTime, isReservationLockWindowActive } from '../../lib/table-utils';
 import {
   getActiveTableOrders,
   getUserFullNames,
@@ -34,6 +35,8 @@ export default function CaptainTables() {
 
   const currentUser = context?.user ?? null;
   const canAccessOtherCaptainsTables = Boolean(capabilities?.canAccessOtherCaptainsTables);
+  // POS Profile setting: waiters may add items to each other's tables.
+  const canAddToOtherTables = Boolean(capabilities?.canAddToOtherTables);
 
   const [selectedRoom, setSelectedRoom] = useState<string | null>(null);
   const [branchRooms, setBranchRooms] = useState<Room[]>([]);
@@ -132,7 +135,11 @@ export default function CaptainTables() {
     if (branch) loadActiveOrders(branch);
   }, [selectedRoom, branch, loadTables, loadActiveOrders]);
 
-  const tableGroups = useMemo(() => sortTablesByMergeGroups(tables), [tables]);
+  const [tableSearch, setTableSearch] = useState('');
+  const tableGroups = useMemo(
+    () => sortTablesByMergeGroups(filterTablesBySearch(tables, tableSearch)),
+    [tables, tableSearch]
+  );
 
   const resolveOwnership = useCallback(
     (table: Table, order: ActiveTableOrder | undefined): CaptainTableOwnership => {
@@ -196,7 +203,8 @@ export default function CaptainTables() {
         ) {
           if (
             existingInvoice.waiter === currentUser ||
-            canAccessOtherCaptainsTables
+            canAccessOtherCaptainsTables ||
+            canAddToOtherTables
           ) {
             navigate(`/order/table/${table.name}`);
             return;
@@ -231,7 +239,7 @@ export default function CaptainTables() {
 
     // Occupied by someone else:
     // elevated/transfer access overrides the base restriction.
-    if (canAccessOtherCaptainsTables) {
+    if (canAccessOtherCaptainsTables || (canAddToOtherTables && order)) {
       navigate(`/order/table/${table.name}`);
       return;
     }
@@ -272,6 +280,14 @@ export default function CaptainTables() {
             Refresh
           </Button>
         </div>
+        <Input
+          type="search"
+          value={tableSearch}
+          onChange={(e) => setTableSearch(e.target.value)}
+          placeholder={t('header.search_placeholder_tables')}
+          aria-label={t('header.search_placeholder_tables')}
+          className="mt-2 h-9"
+        />
 
         {branchRooms.length > 0 && (
           <div className="mt-2 flex gap-2 overflow-x-auto pb-1">

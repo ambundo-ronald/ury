@@ -25,10 +25,12 @@ const Header = () => {
   const user = useRootStore((state: RootState) => state.user);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const location = useLocation();
-  const { searchQuery, setSearchQuery, setShowVoluntaryClosing, posProfile } = usePOSStore();
+  const { searchQuery, setSearchQuery, tableSearchQuery, setTableSearchQuery, setShowVoluntaryClosing, posProfile } = usePOSStore();
   // Cashier and above (see ury.ury.roles); defaults to shown for an older profile.
   const canClosePOS = posProfile?.capabilities?.canClosePOS ?? true;
   const isManager = posProfile?.capabilities?.isManager ?? true;
+  // Supervisors manage inside the POS only: no /ury, no Desk.
+  const hasBackOffice = posProfile?.capabilities?.hasBackOffice ?? isManager;
   const { orderSearchQuery, setOrderSearchQuery } = useRootStore();
   const [orderSearchInput, setOrderSearchInput] = useState(orderSearchQuery);
 
@@ -45,6 +47,10 @@ const Header = () => {
     searchValue = searchQuery;
     searchOnChange = (e) => setSearchQuery(e.target.value);
   } else if (location.pathname === '/') {
+  } else if (location.pathname === '/tables') {
+    searchPlaceholder = t('header.search_placeholder_tables');
+    searchValue = tableSearchQuery;
+    searchOnChange = (e) => setTableSearchQuery(e.target.value);
   } else if (location.pathname === '/pos') {
     searchPlaceholder = t('header.search_placeholder_menu');
     searchValue = searchQuery;
@@ -188,8 +194,8 @@ const Header = () => {
                     {t('header.close_shift')}
                   </Button>
                   )}
-                  {/* /ury and the Desk are for managers and admins (see ury.ury.roles). */}
-                  {isManager && (
+                  {/* /ury and the Desk are for managers and admins, not supervisors (see ury.ury.roles). */}
+                  {hasBackOffice && (
                   <>
                   <Button
                     variant="ghost"

@@ -101,6 +101,8 @@ interface OrderTabState {
   isUpdatingOrder: boolean;
   orderComment: string;
   originalCartHash: string;
+  /** The order's `modified` when it was loaded: the server refuses an update if it moved. */
+  lastModifiedTime?: string | null;
 }
 
 interface POSState {
@@ -111,6 +113,8 @@ interface POSState {
   selectedTable: string | null;
   selectedRoom: string | null;
   searchQuery: string;
+  /** Tables page search (table name). */
+  tableSearchQuery: string;
   selectedCustomer: Customer | null;
   selectedOrderType: OrderType;
   quickFilter: 'all' | 'special';
@@ -161,6 +165,7 @@ interface POSStore extends POSState {
   clearOrder: () => Promise<void>;
   setSelectedCategory: (category: string) => void;
   setSearchQuery: (query: string) => void;
+  setTableSearchQuery: (query: string) => void;
   setSelectedCustomer: (customer: Customer | null) => void;
   setSelectedTable: (table: string | null, room: string | null, doNotLoadOrder?: boolean) => void;
   setSelectedOrderType: (type: OrderType) => void;
@@ -198,6 +203,8 @@ interface POSStore extends POSState {
     table: string | null;
     room: string | null;
     items: OrderItem[];
+    /** The order's `modified`, so an update is checked against this version. */
+    modified?: string | null;
   }) => void;
   reorderTabs: (sourceIndex: number, destinationIndex: number) => void;
   setNoOfPax: (pax: number) => void;
@@ -300,6 +307,7 @@ export const usePOSStore = create<POSStore>((set, get) => ({
   categories: [],
   selectedCategory: '',
   searchQuery: '',
+  tableSearchQuery: '',
   quickFilter: "all",
   selectedItem: null,
   cartId: null,
@@ -578,6 +586,7 @@ export const usePOSStore = create<POSStore>((set, get) => ({
 
   setSelectedCategory: (category) => set({ selectedCategory: category }),
   setSearchQuery: (query) => set({ searchQuery: query }),
+  setTableSearchQuery: (query) => set({ tableSearchQuery: query }),
   setSelectedCustomer: (customer) => set({ selectedCustomer: customer }),
   setSelectedTable: (table: string | null, room: string | null, doNotLoadOrder: boolean = false) => {
     set({ selectedTable: table, selectedRoom: room });
@@ -853,6 +862,7 @@ export const usePOSStore = create<POSStore>((set, get) => ({
         isUpdatingOrder: targetTabState.isUpdatingOrder,
         orderComment: targetTabState.orderComment,
         originalCartHash: targetTabState.originalCartHash,
+        lastModifiedTime: targetTabState.lastModifiedTime ?? null,
         selectedItem: null,
         orderLoading: false,
         error: null,
@@ -897,6 +907,7 @@ export const usePOSStore = create<POSStore>((set, get) => ({
       isUpdatingOrder: state.isUpdatingOrder,
       orderComment: state.orderComment,
       originalCartHash: state.originalCartHash,
+      lastModifiedTime: state.lastModifiedTime,
     };
     
     const newTabId = uuidv4();
@@ -954,6 +965,7 @@ export const usePOSStore = create<POSStore>((set, get) => ({
       isUpdatingOrder: state.isUpdatingOrder,
       orderComment: state.orderComment,
       originalCartHash: state.originalCartHash,
+      lastModifiedTime: state.lastModifiedTime,
     };
 
     const newHeldTabs = { ...state.heldTabs, [state.activeTabId]: currentTabState };
@@ -972,6 +984,7 @@ export const usePOSStore = create<POSStore>((set, get) => ({
       isUpdatingOrder: targetTabState.isUpdatingOrder,
       orderComment: targetTabState.orderComment,
         originalCartHash: targetTabState.originalCartHash,
+        lastModifiedTime: targetTabState.lastModifiedTime ?? null,
     });
   },
 
@@ -1029,6 +1042,7 @@ export const usePOSStore = create<POSStore>((set, get) => ({
         isUpdatingOrder: targetTabState.isUpdatingOrder,
         orderComment: targetTabState.orderComment,
         originalCartHash: targetTabState.originalCartHash,
+        lastModifiedTime: targetTabState.lastModifiedTime ?? null,
         selectedItem: null,
         orderLoading: false,
         error: null,
@@ -1066,6 +1080,7 @@ export const usePOSStore = create<POSStore>((set, get) => ({
         isUpdatingOrder: state.isUpdatingOrder,
         orderComment: state.orderComment,
       originalCartHash: state.originalCartHash,
+      lastModifiedTime: state.lastModifiedTime,
       };
       const newHeldTabs = { ...state.heldTabs, [state.activeTabId]: currentTabState };
       const targetTabState = newHeldTabs[existingTabId];
@@ -1082,6 +1097,7 @@ export const usePOSStore = create<POSStore>((set, get) => ({
         isUpdatingOrder: targetTabState.isUpdatingOrder,
         orderComment: targetTabState.orderComment,
         originalCartHash: targetTabState.originalCartHash,
+        lastModifiedTime: targetTabState.lastModifiedTime ?? null,
       });
       return;
     }
@@ -1098,6 +1114,7 @@ export const usePOSStore = create<POSStore>((set, get) => ({
       isUpdatingOrder: state.isUpdatingOrder,
       orderComment: state.orderComment,
       originalCartHash: state.originalCartHash,
+      lastModifiedTime: state.lastModifiedTime,
     };
 
     // Create a new tab for the draft order
@@ -1118,6 +1135,7 @@ export const usePOSStore = create<POSStore>((set, get) => ({
       selectedAggregator: null,
       orderId: draft.orderId,
       isUpdatingOrder: true,
+      lastModifiedTime: draft.modified ?? null,
       orderComment: '',
       originalCartHash: generateCartHash({ activeOrders: draft.items, selectedCustomer: draft.customer, orderComment: '' }),
       selectedItem: null,
@@ -1155,6 +1173,7 @@ usePOSStore.subscribe((state) => {
       isUpdatingOrder: state.isUpdatingOrder,
       orderComment: state.orderComment,
       originalCartHash: state.originalCartHash,
+      lastModifiedTime: state.lastModifiedTime,
     }
   };
   localStorage.setItem('posOrderTabsData', JSON.stringify(dataToSave));

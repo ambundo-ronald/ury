@@ -10,6 +10,8 @@ from frappe import _
 from ury.ury.station.pin import get_settings
 
 ORDER_ROLE = "URY Captain"
+# A manager inside the POS only (ury.ury.roles): signs in with a PIN like a waiter.
+SUPERVISOR_ROLE = "URY Supervisor"
 
 # Never PIN-accessible, whatever the settings say.
 FORBIDDEN_ROLES = frozenset({"System Manager", "Accounts Manager", "URY Manager", "URY Admin", "Administrator"})
@@ -21,7 +23,7 @@ AUTOMATIC_ROLES = frozenset({"All", "Guest", "Desk User"})
 def allowed_roles() -> set[str]:
 	settings = get_settings()
 	configured = {row.role for row in settings.allowed_roles}
-	return (configured | {ORDER_ROLE}) - FORBIDDEN_ROLES
+	return (configured | {ORDER_ROLE, SUPERVISOR_ROLE}) - FORBIDDEN_ROLES
 
 
 def branch_of(user: str) -> str | None:
@@ -62,7 +64,7 @@ def problem_for(user: str) -> str | None:
 	roles = set(frappe.get_roles(user)) - AUTOMATIC_ROLES
 	if roles & FORBIDDEN_ROLES:
 		return _("Manager and admin accounts cannot sign in with a PIN.")
-	if ORDER_ROLE not in roles:
+	if ORDER_ROLE not in roles and SUPERVISOR_ROLE not in roles:
 		return _("This account is not set up to take orders (missing the {0} role).").format(ORDER_ROLE)
 	extra = roles - allowed_roles()
 	if extra:

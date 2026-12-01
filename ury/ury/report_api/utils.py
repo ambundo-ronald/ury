@@ -3,13 +3,14 @@ import frappe
 
 def require_manager():
 	"""Raise frappe.PermissionError unless the current user is a manager or
-	above (URY Manager, URY Admin, System Manager, Administrator). Every report_api endpoint must call this
+	above (URY Manager, URY Admin, System Manager, Administrator); not a
+	supervisor, who manages inside the POS only. Every report_api endpoint must call this
 	first — the frontend's AuthGuard hides the nav item but is not a security
 	boundary on its own.
 	"""
 	from ury.ury import roles
 
-	if not roles.is_manager():
+	if not roles.is_back_office_manager():
 		frappe.throw(
 			"You do not have permission to access this report.",
 			frappe.PermissionError,

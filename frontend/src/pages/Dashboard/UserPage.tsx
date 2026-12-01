@@ -12,6 +12,7 @@ import SideDrawer from '../../components/layout/SideDrawer';
 const URY_ROLE_LABELS: Record<string, string> = {
   'URY Admin': 'Admin',
   'URY Manager': 'Manager',
+  'URY Supervisor': 'Supervisor',
   'URY Cashier': 'Cashier',
   'URY Captain': 'Waiter',
 };
