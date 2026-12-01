@@ -1342,18 +1342,8 @@ def sync_order(
     
     billing_user = roles.can_bill(user_role, posprofile)
 
-    # Check if the last invoice was already billed
-    if (
-        last_invoice
-        and frappe.db.get_value("POS Invoice", last_invoice, "invoice_printed") == 1
-        and (not billing_user)
-    ):
-        frappe.msgprint(
-            title="Invoice Already Billed",
-            indicator="red",
-            msg=("This order has already been billed. Please reload the page."),
-        )
-        return {"status": "Failure"}
+    # An order whose bill was printed can still take more items until it is
+    # paid (the guest asks for a soda): see "bill out of date" below.
 
     invoice = get_order_invoice(table, invoice,order_type)
 
@@ -1361,22 +1351,15 @@ def sync_order(
         frappe.throw(_("Not permitted to modify this order"), frappe.PermissionError)
 
     # Reuse Phase 2's ownership formula (_has_role + is_mine/elevated/billing)
-    # directly: block a Captain from modifying another Captain's table order,
-    # and block modification of an already-billed/printed invoice unless the
-    # acting user holds billing access. Only applies once an order actually
-    # exists — a brand-new invoice has no owner or billed state to protect.
+    # directly: block a Captain from modifying another Captain's table order.
+    # Only applies once an order actually exists — a brand-new invoice has no
+    # owner to protect.
     elevated_user = roles.can_manage_tables(user_role, posprofile)
     if invoice.name:
         is_mine = frappe.session.user == invoice.waiter
         can_view_order = is_mine or elevated_user or billing_user
         if not can_view_order:
             frappe.throw(_("Not permitted to modify this order"), frappe.PermissionError)
-
-        if bool(invoice.invoice_printed) and not billing_user:
-            frappe.throw(
-                _("This order has already been billed and cannot be modified."),
-                frappe.PermissionError,
-            )
 
     # role_restricted_for_table_order enforcement + requested-table
     # branch/room validation. Applies to both new and existing orders since
@@ -1613,6 +1596,11 @@ def sync_order(
     priced_items = price_items_for_invoice(items, price_list, pos_profile, invoice.branch, menu)
     for item_dict in priced_items:
         invoice.append("items", item_dict)
+
+    # Bill out of date: the printed bill no longer matches the order, so it
+    # must be printed again before payment, and the guests are still seated.
+    if invoice.name and invoice.invoice_printed:
+        invoice.invoice_printed = 0
 
     try:
         invoice.save()

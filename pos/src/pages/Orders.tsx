@@ -256,6 +256,7 @@ export default function Orders() {
         table: order.restaurant_table || null,
         room: order.custom_restaurant_room || null,
         items,
+        modified: order.modified,
       });
 
       // Redirect to POS page
