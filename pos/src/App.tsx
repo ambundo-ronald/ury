@@ -3,6 +3,7 @@ import AppLayout from './components/AppLayout';
 import Orders from './pages/Orders';
 import Table from './pages/Table';
 import { DashboardRoute, HomeRedirect, MenuRoute } from './components/DashboardRoute';
+import Reservations from './pages/Reservations';
 import Settings from './pages/Settings';
 import AuthGuard from './components/AuthGuard';
 import POSOpeningProvider from './components/POSOpeningProvider';
@@ -34,6 +35,7 @@ function App() {
     document.documentElement.dir = isRtl ? 'rtl' : 'ltr';
     document.documentElement.lang = lang || 'en';
   }, []);
+
   return (
     <>
       <ToastProvider />
@@ -51,7 +53,9 @@ function App() {
                   <Route path="/dashboard" element={<DashboardRoute />} />
                   <Route path="/pos" element={<MenuRoute />} />
                   <Route path="/tables" element={<Table />} />
+                  <Route path="/table" element={<Table />} />
                   <Route path="/orders" element={<Orders />} />
+                  <Route path="/reservations" element={<Reservations />} />
                   <Route path="/settings" element={<Settings />} />
                 </Route>
                 {/*
