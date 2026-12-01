@@ -205,7 +205,8 @@ const PaymentDialog: React.FC<PaymentDialogProps> = ({
         pos_profile: posProfile,
         table,
       });
-      showToast.success(t('payment.success', { amount: formatCurrency(paymentsTotal) }));
+      // Change handed back is not takings: the server records only the cash kept.
+      showToast.success(t('payment.success', { amount: formatCurrency(Math.min(paymentsTotal, finalTotal)) }));
       // POS Profile > Print Receipt on Order Complete: the receipt prints at
       // once. Payment is done either way; a print problem only warns.
       const profile = usePOSStore.getState().posProfile;

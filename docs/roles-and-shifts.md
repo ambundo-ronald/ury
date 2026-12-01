@@ -2,15 +2,29 @@
 
 ## Roles
 
-URY has four roles. Each level can do everything the level below it can.
+URY has four roles. Each level can do everything the level below it can, except that a cashier
+settles bills but does not take or print them (see below).
 
 | Role | Shown as | Can do |
 |---|---|---|
 | URY Captain | Waiter | Take orders on their own tables, print the bill. The POS shows them POS, Tables and Orders only: no Dashboard, no Payment |
-| URY Cashier | Cashier | + take payment, open and close the till, transfer tables, see every table, the Dashboard |
+| URY Cashier | Cashier | Take payment, open and close the till, transfer tables, see every table, the Dashboard. The POS shows them Dashboard, Tables and Orders only: no menu, no Print, no Edit |
 | URY Manager | Manager | + cancel orders and remove items already sent to the kitchen without approval, close another cashier's shift, reports, staff and PINs |
 | URY Admin | Admin | + restaurant setup, and everything in the Desk |
 
+- **Tables are managed by cashiers and above, never waiters.** This covers merging and unmerging tables, merging bills, moving an order to another table and handing a table to another waiter. The POS hides these from waiters and the server refuses them. A role listed in the POS Profile's "Transfer Role Permissions" table may do them too.
+- **Cashiers settle, waiters order and print.**
+  - A cashier never sees the menu: `/pos` sends them to Orders.
+  - Tapping an occupied table's Preview opens its order in Orders.
+  - Orders has no Print and no Edit for them. The waiter prints the bill, and payment needs it printed first.
+  - The server refuses a cashier's new or changed order, and their printing of an unpaid bill.
+  - A paid invoice's receipt still prints (POS Profile > Print Receipt on Order Complete).
+  - Managers and admins can still do everything.
+  - Someone with both the Waiter and Cashier roles counts as a cashier.
+- **Search:**
+  - Orders search matches the order number, invoice, table, customer, phone and waiter.
+  - The M-Pesa list in Payment matches name, M-Pesa code, phone, account reference or amount. An amount like "850" or "1,500" can be any length.
+- **Change:** cash handed back as change is not takings. Cash 1,000 on an 850 bill is recorded as Cash 850, so the till, the closing's expected cash and the ledger count only the cash kept. If an M-Pesa payment alone is bigger than the bill, the change comes from the drawer and ERPNext takes it off the expected cash at closing.
 - Taking payment and the Dashboard's figures are checked on the server too,
   not only hidden on screen: a waiter's request is refused.
 - Waiters and cashiers have **no Desk access**. After logging in they go

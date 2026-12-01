@@ -24,8 +24,17 @@ def merge_free_tables(table1, table2):
     return merge_tables_batch(table1, [table2])
 
 
+def _require_table_management_for(table):
+    """Merging and unmerging tables is for cashiers and above (or a role the
+    POS Profile allows to transfer tables), never waiters."""
+    branch = frappe.db.get_value("URY Table", table, "branch")
+    profile = branch and frappe.db.get_value("POS Profile", {"branch": branch, "disabled": 0}, "name")
+    roles.require_table_management(profile or None)
+
+
 @frappe.whitelist()
 def merge_tables_batch(anchor_table, tables):
+    _require_table_management_for(anchor_table)
 
     if isinstance(tables, str):
         tables = json.loads(tables)
@@ -463,6 +472,7 @@ def _has_open_pos_invoices_for_cluster(tables):
 
 @frappe.whitelist()
 def unmerge_tables(table):
+    _require_table_management_for(table)
 
     cluster = _get_cluster_table_names(
         table
@@ -1351,7 +1361,9 @@ def sync_order(
     approval_pin=None,
     approval_reason=None,
 ):
-    
+    # Cashiers settle bills; taking or changing orders is for waiters and managers.
+    roles.require_order_taking()
+
     user_role = frappe.get_roles()
     posprofile = frappe.get_doc("POS Profile", pos_profile)
     
@@ -2054,6 +2066,25 @@ def _validate_additional_discount(additional_discount, pos_profile):
 
 
 # Method for URY POS
+def keep_change_out_of_cash(payments, bill):
+    """Change handed back comes out of the cash taken: Cash 1,000 on an 850 bill
+    is recorded as Cash 850, so the till, the closing and the ledger count
+    only the cash kept. Change left over after the cash (an M-Pesa payment
+    bigger than the bill) stays as ERPNext's change amount."""
+    change = sum(flt(d["amount"]) for d in payments) - flt(bill)
+    if change <= 0.005:
+        return payments
+    for d in reversed(payments):
+        if change <= 0.005:
+            break
+        if frappe.get_cached_value("Mode of Payment", d["mode_of_payment"], "type") != "Cash":
+            continue
+        take = min(flt(d["amount"]), change)
+        d["amount"] = flt(flt(d["amount"]) - take, 2)
+        change -= take
+    return [d for d in payments if flt(d["amount"]) > 0]
+
+
 @frappe.whitelist()
 def make_invoice(customer, payments, cashier, pos_profile,owner, additionalDiscount=None, table=None, invoice=None):
     # Waiters never take payment (see ury.ury.roles).
@@ -2139,6 +2170,7 @@ def make_invoice(customer, payments, cashier, pos_profile,owner, additionalDisco
 
         invoice.flags.ignore_payment_sync = True
     else:
+        payments = keep_change_out_of_cash(payments, flt(invoice.rounded_total) or flt(invoice.grand_total))
         for d in payments:
             invoice.append(
                 "payments",

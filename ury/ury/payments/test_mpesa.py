@@ -132,6 +132,20 @@ class TestMpesaAtThePos(FrappeTestCase):
 		self.assertEqual([r["name"] for r in mpesa.search_received(PROFILE, "Otieno")], [old])
 		self.assertEqual(mpesa.search_received(PROFILE, "ab"), [])
 
+	def test_search_by_amount_at_any_length(self):
+		fifty = self._received(50, "TKE5AAA", age_hours=30, name="Grace Akinyi")
+		big = self._received(1500, "TKF6BBB", age_hours=30, name="Loop Business")
+		self.assertEqual([r["name"] for r in mpesa.search_received(PROFILE, "50")], [fifty])
+		self.assertEqual([r["name"] for r in mpesa.search_received(PROFILE, "1,500")], [big])
+		self.assertEqual([r["name"] for r in mpesa.search_received(PROFILE, "KES 1500.00")], [big])
+		self.assertEqual([r["name"] for r in mpesa.search_received(PROFILE, "Akinyi")], [fifty])
+
+	def test_amounts_typed_in_the_search(self):
+		self.assertEqual(mpesa._as_amount("1,500"), 1500)
+		self.assertEqual(mpesa._as_amount("Ksh 850"), 850)
+		self.assertIsNone(mpesa._as_amount("TKE5"))
+		self.assertIsNone(mpesa._as_amount("0"))
+
 	def test_claiming_marks_payments_used_and_sets_the_row(self):
 		a = self._received(300, "TKA1")
 		b = self._received(200, "TKB2")

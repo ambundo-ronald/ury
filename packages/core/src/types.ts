@@ -88,4 +88,10 @@ export interface ServerPOSCapabilities {
   isManager: boolean;
   /** POS Profile setting: a waiter may add items (only add) to another waiter's table. */
   canAddToOtherTables?: boolean;
+  /** Merging and unmerging tables, merging bills: cashiers and above, never waiters. */
+  canMergeTables?: boolean;
+  /** Waiters and managers; cashiers see Dashboard, Tables and Orders only. */
+  canTakeOrders?: boolean;
+  /** Printing an unpaid bill: waiters and managers, not cashiers. */
+  canPrintBills?: boolean;
 }
