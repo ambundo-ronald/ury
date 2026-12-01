@@ -86,4 +86,6 @@ export interface ServerPOSCapabilities {
   canRemoveSentItems: boolean;
   removeNeedsApproval: boolean;
   isManager: boolean;
+  /** POS Profile setting: a waiter may add items (only add) to another waiter's table. */
+  canAddToOtherTables?: boolean;
 }

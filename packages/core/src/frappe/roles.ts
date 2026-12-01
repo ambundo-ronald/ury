@@ -89,6 +89,8 @@ export interface POSCapabilities {
    * that permission mapping ever diverges.
    */
   canPrintBill: boolean;
+  /** POS Profile setting: may add items (only add) to another captain's table. */
+  canAddToOtherTables: boolean;
 }
 
 /**
@@ -118,6 +120,7 @@ export const derivePOSCapabilities = (
       canOpenPOS: server.canOpenPOS,
       canClosePOS: server.canClosePOS,
       canPrintBill: Boolean(user?.roles?.length),
+      canAddToOtherTables: Boolean(server.canAddToOtherTables),
     };
   }
 
@@ -138,5 +141,6 @@ export const derivePOSCapabilities = (
     canOpenPOS: false,
     canClosePOS: false,
     canPrintBill: Boolean(user?.roles?.length),
+    canAddToOtherTables: false,
   };
 };

@@ -24,6 +24,20 @@ URY has four roles. Each level can do everything the level below it can.
 - Managers add staff in `/ury` > Users. They can give the Waiter, Cashier and
   Manager roles; only an admin can make someone an admin.
 
+## Shared tables and waiter credit
+
+By default only a table's own waiter (and cashiers, managers and admins) can change its order.
+
+With **POS Profile > "Waiters Can Add to Other Waiters' Tables"** ticked, any waiter can add to another waiter's table, for example when the guest asks the nearest waiter for a soda.
+- **They can only add.** Reducing or removing items stays with the table's waiter or a manager.
+- **They can't print the bill.**
+- **The order stays the first waiter's.**
+- The kitchen and bar get a ticket with only the added items, as usual.
+
+**Each waiter is credited with what they added.** The order keeps "Waiter Credits" rows (waiter, item, qty, amount). The Employee Sales and Employee Item Wise Sales reports give each waiter their items' share of the bill: waiter A raised 900 and waiter B 400, so A gets 900 and B 400. Orders from before this have no rows, and stay wholly the order's waiter's.
+
+**Finding a table:** the Tables page has a search box that filters by table name.
+
 ## Manager approval
 
 A cashier can **cancel an order**, and anyone below manager can **reduce or

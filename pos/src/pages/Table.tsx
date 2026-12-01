@@ -4,7 +4,7 @@ import { AlertTriangle, Layout, Square } from 'lucide-react';
 import { usePOSStore } from '../store/pos-store';
 import { useRootStore } from '../store/root-store';
 import { getRooms, getTables, getTableCount, getVacantTablesForBranch, mergeTablesBatch, unmergeTables, type Room, type Table } from '../lib/table-api';
-import { getMergeGroupMembers, formatMergedTableLabelFromGroup, getTableRenderGroups, sortTablesByMergeGroups } from '../lib/table-utils';
+import { filterTablesBySearch, getMergeGroupMembers, formatMergedTableLabelFromGroup, getTableRenderGroups, sortTablesByMergeGroups } from '../lib/table-utils';
 import { Spinner } from '@ury/ui';
 import { Button } from '@ury/ui';
 import { Badge } from '@ury/ui';
@@ -25,7 +25,7 @@ import MergeLinkConnector from '../components/MergeLinkConnector';
 
 const TableView = () => {
   const navigate = useNavigate();
-  const { posProfile, setSelectedTable, setSelectedOrderType } = usePOSStore();
+  const { posProfile, setSelectedTable, setSelectedOrderType, tableSearchQuery } = usePOSStore();
   const user = useRootStore((state) => state.user);
   const showCaptainTransfer = canCaptainTransfer(user, posProfile);
   const isRestricted = isUserRestrictedFromTableOrders(user, posProfile);
@@ -354,7 +354,10 @@ const TableView = () => {
     });
   }, [mergeSourceTable, tables]);
 
-  const tablesToDisplay = useMemo(() => sortTablesByMergeGroups(tables), [tables]);
+  const tablesToDisplay = useMemo(
+    () => sortTablesByMergeGroups(filterTablesBySearch(tables, tableSearchQuery)),
+    [tables, tableSearchQuery]
+  );
 
   const unmergeGroupMembers = useMemo(() => {
     if (!unmergeSourceTable) return [];
