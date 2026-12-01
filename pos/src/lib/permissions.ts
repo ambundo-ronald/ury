@@ -14,3 +14,11 @@ export function canViewDashboard(profile: PosProfileCombined | null | undefined)
 export function canSettlePayment(profile: PosProfileCombined | null | undefined): boolean {
   return Boolean(profile?.capabilities?.canSettlePayment);
 }
+
+/** Merging and unmerging tables, merging bills: cashiers and above (or a role the
+ *  POS Profile allows to transfer tables), never waiters. */
+export function canMergeTables(profile: PosProfileCombined | null | undefined): boolean {
+  const caps = profile?.capabilities;
+  if (!caps) return false;
+  return caps.canMergeTables ?? caps.canTransferCaptain;
+}

@@ -17,7 +17,7 @@ import OrderActionsMenu from '../components/OrderActionsMenu';
 import SplitGroupPanel from '../components/SplitGroupPanel';
 import MergedBillPanel from '../components/MergedBillPanel';
 import { printOrder } from '../lib/print';
-import { canSettlePayment } from '../lib/permissions';
+import { canMergeTables, canSettlePayment } from '../lib/permissions';
 import { call } from '@ury/core';
 import { useManagerApproval } from '../components/ManagerApproval';
 import { splitBill } from '../lib/order-api';
@@ -128,8 +128,9 @@ export default function Orders() {
     if (!isOrderEditable(selectedOrder.status)) return false;
     if (isMergedBill(selectedOrder)) return false;
     if (isSecondaryMergedBill) return false;
-    return true;
-  }, [selectedOrder, selectedOrderItems, isSecondaryMergedBill]);
+    // Merging bills is for cashiers and above, never waiters.
+    return canMergeTables(posStore.posProfile);
+  }, [selectedOrder, selectedOrderItems, isSecondaryMergedBill, posStore.posProfile]);
 
   const selectedOrderTotals = useMemo(() => {
     if (!selectedOrder) {

@@ -20,8 +20,9 @@ interface TableCardProps {
   className?: string;
   menuOpen: boolean;
   onMenuOpenChange: (open: boolean) => void;
-  onMerge: () => void;
-  onUnmerge: () => void;
+  /** Left out for waiters: merging tables is for cashiers and above. */
+  onMerge?: () => void;
+  onUnmerge?: () => void;
   onTransferTable?: () => void;
   onTransferCaptain?: () => void;
   showCaptainTransfer?: boolean;

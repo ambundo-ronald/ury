@@ -11,6 +11,7 @@ URY has four roles. Each level can do everything the level below it can.
 | URY Manager | Manager | + cancel orders and remove items already sent to the kitchen without approval, close another cashier's shift, reports, staff and PINs |
 | URY Admin | Admin | + restaurant setup, and everything in the Desk |
 
+- **Tables are managed by cashiers and above, never waiters.** This covers merging and unmerging tables, merging bills, moving an order to another table and handing a table to another waiter. The POS hides these from waiters and the server refuses them. A role listed in the POS Profile's "Transfer Role Permissions" table may do them too.
 - Taking payment and the Dashboard's figures are checked on the server too,
   not only hidden on screen: a waiter's request is refused.
 - Waiters and cashiers have **no Desk access**. After logging in they go

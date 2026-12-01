@@ -74,7 +74,7 @@ const TableActionsMenu = ({
     onTransferCaptain?.();
   };
 
-  const hasAvailableActions = isAvailable;
+  const hasAvailableActions = isAvailable && Boolean(onMerge || (canUnmerge && onUnmerge));
   const hasOccupiedActions =
     isOccupied && (onMerge || onTransferTable || (showCaptainTransfer && onTransferCaptain));
 
@@ -99,15 +99,17 @@ const TableActionsMenu = ({
         <div className="absolute right-0 top-full z-50 mt-1 w-48 rounded-lg border border-gray-200 bg-white py-1 shadow-lg">
           {isAvailable && (
             <>
-              <Button
-                variant="ghost"
-                className="flex h-auto w-full justify-start gap-2 rounded-none px-4 py-2 text-sm font-normal text-gray-700 hover:bg-gray-100"
-                onClick={handleMerge}
-              >
-                <Link2 className="h-4 w-4 shrink-0" />
-                {t('tables.merge_tables')}
-              </Button>
-              {canUnmerge && (
+              {onMerge && (
+                <Button
+                  variant="ghost"
+                  className="flex h-auto w-full justify-start gap-2 rounded-none px-4 py-2 text-sm font-normal text-gray-700 hover:bg-gray-100"
+                  onClick={handleMerge}
+                >
+                  <Link2 className="h-4 w-4 shrink-0" />
+                  {t('tables.merge_tables')}
+                </Button>
+              )}
+              {canUnmerge && onUnmerge && (
                 <>
                   <div className="my-1 border-t border-gray-100" />
                   <Button
@@ -125,14 +127,16 @@ const TableActionsMenu = ({
 
           {isOccupied && (
             <>
-              <Button
-                variant="ghost"
-                className="flex h-auto w-full justify-start gap-2 rounded-none px-4 py-2 text-sm font-normal text-gray-700 hover:bg-gray-100"
-                onClick={handleMerge}
-              >
-                <Link2 className="h-4 w-4 shrink-0" />
-                {t('tables.merge_tables')}
-              </Button>
+              {onMerge && (
+                <Button
+                  variant="ghost"
+                  className="flex h-auto w-full justify-start gap-2 rounded-none px-4 py-2 text-sm font-normal text-gray-700 hover:bg-gray-100"
+                  onClick={handleMerge}
+                >
+                  <Link2 className="h-4 w-4 shrink-0" />
+                  {t('tables.merge_tables')}
+                </Button>
+              )}
               {onTransferTable && (
                 <Button
                   variant="ghost"

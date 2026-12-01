@@ -75,6 +75,16 @@ def can_manage_tables(user_roles=None, pos_profile=None, user=None) -> bool:
 	)
 
 
+def require_table_management(pos_profile=None, message=None):
+	"""Merging tables or bills: not for waiters (see can_manage_tables)."""
+	if isinstance(pos_profile, str):
+		pos_profile = frappe.get_cached_doc("POS Profile", pos_profile)
+	if not can_manage_tables(pos_profile=pos_profile):
+		frappe.throw(
+			message or frappe._("Only a cashier or manager can merge tables or bills."), frappe.PermissionError
+		)
+
+
 def is_restricted_from_table_orders(user_roles=None, pos_profile=None, user=None) -> bool:
 	return _granted_by_profile(
 		_roles(user_roles, user), pos_profile and pos_profile.get("role_restricted_for_table_order")
@@ -146,6 +156,8 @@ def pos_capabilities(pos_profile=None, user=None) -> dict:
 		"canTakeTableOrders": not is_restricted_from_table_orders(roles, pos_profile),
 		"canAccessOtherCaptainsTables": can_manage_tables(roles, pos_profile) or billing,
 		"canTransferCaptain": can_manage_tables(roles, pos_profile),
+		# Merging and unmerging tables, merging bills: not for waiters.
+		"canMergeTables": can_manage_tables(roles, pos_profile),
 		"canSettlePayment": billing,
 		"canViewDashboard": user_level >= CASHIER,
 		"canApplyDiscount": billing,

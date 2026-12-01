@@ -24,8 +24,17 @@ def merge_free_tables(table1, table2):
     return merge_tables_batch(table1, [table2])
 
 
+def _require_table_management_for(table):
+    """Merging and unmerging tables is for cashiers and above (or a role the
+    POS Profile allows to transfer tables), never waiters."""
+    branch = frappe.db.get_value("URY Table", table, "branch")
+    profile = branch and frappe.db.get_value("POS Profile", {"branch": branch, "disabled": 0}, "name")
+    roles.require_table_management(profile or None)
+
+
 @frappe.whitelist()
 def merge_tables_batch(anchor_table, tables):
+    _require_table_management_for(anchor_table)
 
     if isinstance(tables, str):
         tables = json.loads(tables)
@@ -463,6 +472,7 @@ def _has_open_pos_invoices_for_cluster(tables):
 
 @frappe.whitelist()
 def unmerge_tables(table):
+    _require_table_management_for(table)
 
     cluster = _get_cluster_table_names(
         table

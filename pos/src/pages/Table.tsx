@@ -15,6 +15,7 @@ import { resolvePrintFormat } from '../lib/invoice-api';
 import { canCaptainTransfer, isUserRestrictedFromTableOrders } from '@ury/core';
 import { showToast } from '@ury/ui';
 import { t } from '../i18n';
+import { canMergeTables } from '../lib/permissions';
 import LayoutView from '../components/LayoutView';
 import TableMergeDialog from '../components/TableMergeDialog';
 import TableUnmergeDialog from '../components/TableUnmergeDialog';
@@ -377,8 +378,8 @@ const TableView = () => {
       className={className}
       menuOpen={menuOpenForTable === table.name}
       onMenuOpenChange={(open) => setMenuOpenForTable(open ? table.name : null)}
-      onMerge={() => setMergeSourceTable(table)}
-      onUnmerge={() => setUnmergeSourceTable(table)}
+      onMerge={canMergeTables(posProfile) ? () => setMergeSourceTable(table) : undefined}
+      onUnmerge={canMergeTables(posProfile) ? () => setUnmergeSourceTable(table) : undefined}
       onTransferTable={canTransferTable ? () => void handleOpenTransferTable(table) : undefined}
       onTransferCaptain={() => void handleOpenCaptainTransfer(table)}
       showCaptainTransfer={showCaptainTransfer}

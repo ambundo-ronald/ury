@@ -86,4 +86,6 @@ export interface ServerPOSCapabilities {
   canRemoveSentItems: boolean;
   removeNeedsApproval: boolean;
   isManager: boolean;
+  /** Merging and unmerging tables, merging bills: cashiers and above, never waiters. */
+  canMergeTables?: boolean;
 }
