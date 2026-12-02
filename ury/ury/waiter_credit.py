@@ -116,3 +116,34 @@ def _take_off(rows, item_code, qty):
 		row["qty"] = flt(row["qty"]) - take
 		row["amount"] = flt(row["qty"] * rate, 2)
 		qty -= take
+
+
+def move_credits(source, target, moved):
+	"""Split bill: move the credits for `moved` ({item_code: qty}) from `source`
+	to `target`, most recent first, so each waiter keeps credit for exactly
+	the items on each bill."""
+	if not source.meta.has_field(TABLE) or not source.get(TABLE):
+		return
+	fields = ("waiter", "item_code", "item_name", "qty", "amount")
+	rows = [{f: r.get(f) for f in fields} for r in source.get(TABLE)]
+	taken = []
+	for item_code, qty in moved.items():
+		for i in range(len(rows) - 1, -1, -1):
+			if qty <= 1e-9:
+				break
+			row = rows[i]
+			if row["item_code"] != item_code or flt(row["qty"]) <= 1e-9:
+				continue
+			take = min(flt(row["qty"]), qty)
+			rate = flt(row["amount"]) / flt(row["qty"])
+			taken.append({**row, "qty": flt(take, 6), "amount": flt(take * rate, 2)})
+			row["qty"] = flt(row["qty"]) - take
+			row["amount"] = flt(row["qty"] * rate, 2)
+			qty -= take
+
+	source.set(TABLE, [])
+	for row in rows:
+		if flt(row["qty"]) > 1e-9:
+			source.append(TABLE, row)
+	for row in taken:
+		target.append(TABLE, row)
