@@ -375,7 +375,12 @@
     "already_merged": "Cette addition inclut déjà une addition fusionnée",
     "secondary_bill": "Addition fusionnée",
     "open_secondary": "Ouvrir l'addition fusionnée",
-    "merged_items": "Articles de l'addition fusionnée"
+    "merged_items": "Articles de l'addition fusionnée",
+    "merged_bills": "{{count}} additions fusionnées",
+    "all_items": "Tous les articles",
+    "items_of": "Articles de {{invoice}}",
+    "bill_total": "Total {{invoice}}",
+    "merge_confirm_n": "Fusionner {{count}} additions"
   },
   "footer": {
     "dashboard": "Tableau de bord",

@@ -377,6 +377,7 @@ fixtures = [
                     "POS Invoice-custom_merged_total",
                     "POS Invoice-custom_merged_pos_invoice_details",
                     "POS Invoice-custom_merged_pos_invoice",
+                    "POS Invoice-custom_merge_group",
                     "POS Invoice-custom_bill_merge_details_section",
                     "Sales Invoice-mobile_number",
                     "Sales Invoice-order_info",

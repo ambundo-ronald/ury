@@ -2052,8 +2052,10 @@ def cancel_order(invoice_id, reason, approval_pin=None):
 
     # A cancelled bill no longer belongs to a merged pair: its partner goes
     # back to its own items and total, so it can still be paid.
-    if pos_invoice.custom_merged_pos_invoice:
-        _unlink_merged(pos_invoice.name, pos_invoice.custom_merged_pos_invoice)
+    if pos_invoice.custom_merged_pos_invoice or pos_invoice.get("custom_merge_group"):
+        from ury.ury import bill_merge
+
+        bill_merge.unlink(pos_invoice.name)
 
     # Release the full merge cluster, not only the primary table and CSV partners.
     if pos_invoice.restaurant_table:
@@ -2139,10 +2141,9 @@ def _validate_additional_discount(additional_discount, pos_profile):
 def _lock_for_payment(invoice_name):
     """Lock a bill and its merged partner for this request and refuse one
     that can no longer be paid."""
-    names = [invoice_name]
-    partner = frappe.db.get_value("POS Invoice", invoice_name, "custom_merged_pos_invoice")
-    if partner:
-        names.append(partner)
+    from ury.ury import bill_merge
+
+    names = bill_merge.members(invoice_name)
     rows = frappe.db.sql(
         "select name, docstatus from `tabPOS Invoice` where name in %(names)s for update",
         {"names": names},
@@ -2153,22 +2154,6 @@ def _lock_for_payment(invoice_name):
         frappe.throw(_("{0} is already paid.").format(invoice_name))
     if status.get(invoice_name) == 2:
         frappe.throw(_("{0} was cancelled.").format(invoice_name))
-
-
-def _unlink_merged(*names):
-    """Undo a bill merge: each bill goes back to its own items and total."""
-    for name in names:
-        if not frappe.db.exists("POS Invoice", name):
-            continue
-        frappe.db.set_value(
-            "POS Invoice",
-            name,
-            {"custom_merged_pos_invoice": None, "custom_merged_total": 0},
-            update_modified=False,
-        )
-        frappe.db.delete(
-            "URY Merged POS Invoice Detail", {"parent": name, "parenttype": "POS Invoice"}
-        )
 
 
 def keep_change_out_of_cash(payments, bill):
@@ -2242,58 +2227,52 @@ def make_invoice(customer, payments, cashier, pos_profile,owner, additionalDisco
 
     invoice.set("payments", [])
 
-    target = None
-    if invoice.custom_merged_pos_invoice:
-        target = frappe.get_doc("POS Invoice", invoice.custom_merged_pos_invoice)
-        if target.docstatus != 0:
-            # The partner was cancelled (or settled some other way): pay this bill alone.
-            _unlink_merged(invoice.name, target.name)
-            invoice.custom_merged_pos_invoice = None
-            target = None
+    # Merged bills (ury.ury.bill_merge): one payment for all of them.
+    from ury.ury import bill_merge
 
-    if target:
-        target.calculate_taxes_and_totals()
+    targets = [frappe.get_doc("POS Invoice", n) for n in bill_merge.members(invoice.name)[1:]]
 
-        doc_req = flt(invoice.rounded_total) or flt(invoice.grand_total)
-        target_req = flt(target.rounded_total) or flt(target.grand_total)
-        # Both bills are paid together or not at all: the payment must cover
+    if targets:
+        dues = [flt(invoice.rounded_total) or flt(invoice.grand_total)]
+        for target in targets:
+            target.calculate_taxes_and_totals()
+            dues.append(flt(target.rounded_total) or flt(target.grand_total))
+        combined = sum(dues)
+        # All the bills are paid together or not at all: the payment must cover
         # the combined total. Change given back comes off the cash.
-        payments = keep_change_out_of_cash(payments, doc_req + target_req)
-        if sum(flt(d["amount"]) for d in payments) + 0.005 < doc_req + target_req:
+        payments = keep_change_out_of_cash(payments, combined)
+        if sum(flt(d["amount"]) for d in payments) + 0.005 < combined:
             frappe.throw(
                 _("This bill is merged with {0}. Take the combined total, {1}.").format(
-                    target.name, frappe.format_value(doc_req + target_req, {"fieldtype": "Currency"})
+                    ", ".join(t.name for t in targets), frappe.format_value(combined, {"fieldtype": "Currency"})
                 )
             )
 
-        target.set("payments", [])
-
+        # Each bill gets exactly its own total, in order.
+        bills = [invoice] + targets
+        for target in targets:
+            target.set("payments", [])
         for d in payments:
-            amt = float(d["amount"])
-            mode = d["mode_of_payment"]
-            
-            if doc_req > 0:
-                give = min(amt, doc_req)
-                invoice.append("payments", dict(mode_of_payment=mode, amount=give, reference_no=d.get("reference_no")))
-                amt -= give
-                doc_req -= give
-                
-            if target_req > 0 and amt > 0:
-                give = min(amt, target_req)
-                target.append("payments", dict(mode_of_payment=mode, amount=give, reference_no=d.get("reference_no")))
-                amt -= give
-                target_req -= give
-                
-        target.flags.ignore_payment_sync = True
-        if not frappe.db.get_value("POS Profile", pos_profile, "custom_enable_multiple_cashier"):
-            target.cashier = pos_session.current_cashier(frappe.get_cached_doc("POS Profile", pos_profile))
-        
-        frappe.flags.in_bill_merge_sync = True
-        try:
-            target.save(ignore_permissions=True)
-        finally:
-            frappe.flags.in_bill_merge_sync = False
-        _assign_owner_to_cashier(target)
+            amt = flt(d["amount"])
+            for i, bill in enumerate(bills):
+                if amt <= 0.005:
+                    break
+                give = min(amt, dues[i])
+                if give > 0.005:
+                    bill.append("payments", dict(mode_of_payment=d["mode_of_payment"], amount=give, reference_no=d.get("reference_no")))
+                    amt -= give
+                    dues[i] -= give
+
+        for target in targets:
+            target.flags.ignore_payment_sync = True
+            if not frappe.db.get_value("POS Profile", pos_profile, "custom_enable_multiple_cashier"):
+                target.cashier = pos_session.current_cashier(frappe.get_cached_doc("POS Profile", pos_profile))
+            frappe.flags.in_bill_merge_sync = True
+            try:
+                target.save(ignore_permissions=True)
+            finally:
+                frappe.flags.in_bill_merge_sync = False
+            _assign_owner_to_cashier(target)
 
         invoice.flags.ignore_payment_sync = True
     else:
@@ -2314,14 +2293,15 @@ def make_invoice(customer, payments, cashier, pos_profile,owner, additionalDisco
         frappe.throw(pos_session.explain_error(e) or f"Error while settling order: {e}")
     _assign_owner_to_cashier(invoice)
     try:
-        if target:
-            # Submit both here, so a failure on either undoes the whole
-            # payment instead of leaving one bill paid and the other unpaid.
+        if targets:
+            # Submit them all here, so a failure on any undoes the whole
+            # payment instead of leaving some bills paid and others unpaid.
             frappe.flags.in_bill_merge_sync = True
             try:
                 invoice.submit()
-                target.reload()
-                target.submit()
+                for target in targets:
+                    target.reload()
+                    target.submit()
             finally:
                 frappe.flags.in_bill_merge_sync = False
         else:

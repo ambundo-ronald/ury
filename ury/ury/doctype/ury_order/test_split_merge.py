@@ -179,6 +179,66 @@ class TestSplitAndMerge(FrappeTestCase):
 		with self.assertRaises(frappe.ValidationError):
 			self.pay(b, self.total(b))
 
+	def test_four_bills_paid_as_one(self):
+		"""One customer pays for orders 409, 348, 405 and 420 together."""
+		from ury.ury import bill_merge
+
+		first, second = self.items
+		a = self.order([(first, 1)])
+		b = self.order([(second, 1)])
+		c = self.order([(first, 2)])
+		d = self.order([(second, 2)])
+		self.merge(a, b)
+		self.merge(a, c)  # a merged bill takes more bills
+		self.merge(d, a)  # and joins from either side
+		group = sorted(bill_merge.members(a))
+		self.assertEqual(group, sorted([a, b, c, d]))
+		with self.assertRaises(frappe.ValidationError):
+			self.merge(b, c)  # already merged
+
+		# Each bill carries the others' items, with the bill they came from.
+		doc = frappe.get_doc("POS Invoice", a)
+		self.assertEqual({r.source_invoice for r in doc.custom_merged_pos_invoice_details}, {b, c, d})
+		self.assertAlmostEqual(flt(doc.custom_merged_total), self.total(b) + self.total(c) + self.total(d))
+
+		# An item added to one bill reaches the others' combined total.
+		self.order([(second, 1), (first, 1)], invoice=b)
+		self.assertAlmostEqual(
+			flt(frappe.db.get_value("POS Invoice", c, "custom_merged_total")),
+			self.total(a) + self.total(b) + self.total(d),
+		)
+
+		self.print_bill(c)
+		self.assertTrue(all(frappe.db.get_value("POS Invoice", n, "invoice_printed") for n in group))
+
+		combined = sum(self.total(n) for n in group)
+		with self.assertRaises(frappe.ValidationError):
+			self.pay(a, combined - 1)
+		self.assertTrue(all(self.state(n).docstatus == 0 for n in group))
+
+		self.pay(c, combined)
+		for name in group:
+			state = self.state(name)
+			self.assertEqual(state.docstatus, 1, name)
+			self.assertAlmostEqual(flt(state.paid_amount), self.total(name), msg=name)
+		with self.assertRaises(frappe.ValidationError):
+			self.pay(d, self.total(d))
+
+	def test_cancelling_one_of_three_keeps_the_others_merged(self):
+		from ury.ury import bill_merge
+		from ury.ury.doctype.ury_order.ury_order import cancel_order
+
+		first, second = self.items
+		a = self.order([(first, 1)])
+		b = self.order([(second, 1)])
+		c = self.order([(first, 1)])
+		self.merge(a, b)
+		self.merge(a, c)
+		self.as_user(self.manager, cancel_order, b, "Guest left")
+		self.assertEqual(sorted(bill_merge.members(a)), sorted([a, c]))
+		self.assertAlmostEqual(flt(frappe.db.get_value("POS Invoice", a, "custom_merged_total")), self.total(c))
+		self.assertFalse(frappe.db.get_value("POS Invoice", b, "custom_merge_group"))
+
 	def test_cancelling_one_frees_the_other(self):
 		from ury.ury.doctype.ury_order.ury_order import cancel_order
 

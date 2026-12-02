@@ -10,7 +10,8 @@
   "item_name",
   "qty",
   "rate",
-  "amount"
+  "amount",
+  "source_invoice"
  ],
  "fields": [
   {
@@ -48,13 +49,21 @@
    "fieldtype": "Currency",
    "in_list_view": 1,
    "label": "Amount"
+  },
+  {
+   "fieldname": "source_invoice",
+   "fieldtype": "Link",
+   "label": "From Bill",
+   "options": "POS Invoice",
+   "in_list_view": 1,
+   "read_only": 1
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "istable": 1,
  "links": [],
- "modified": "2026-10-05 12:00:00.000000",
+ "modified": "2026-12-03 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "URY",
  "name": "URY Merged POS Invoice Detail",

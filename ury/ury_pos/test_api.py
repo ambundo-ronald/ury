@@ -152,9 +152,17 @@ class TestMergeBillsSEC07(unittest.TestCase):
         self.assertEqual(result["status"], "success")
         self.assertEqual(result["name"], "INV-01")
         mock_commit.assert_called_once()
-        self.assertEqual(mock_set_value.call_count, 2)
-        mock_primary.save.assert_called_once_with(ignore_version=True)
-        mock_secondary.save.assert_called_once_with(ignore_version=True)
+        # Both bills join one merge group (ury.ury.bill_merge) and are saved
+        # with a copy of each other's items.
+        groups = {
+            (c.args[1], c.args[3])
+            for c in mock_set_value.call_args_list
+            if len(c.args) > 3 and c.args[2] == "custom_merge_group"
+        }
+        self.assertEqual({name for name, _ in groups}, {"INV-01", "INV-02"})
+        self.assertEqual(len({group for _, group in groups}), 1)
+        mock_primary.save.assert_called()
+        mock_secondary.save.assert_called()
 
 if __name__ == "__main__":
     unittest.main()

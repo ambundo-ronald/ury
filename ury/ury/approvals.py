@@ -83,6 +83,12 @@ def approve(action, invoice, reason=None, approval_pin=None, detail=None) -> str
 	A manager approves their own action. Anyone else needs a manager's
 	approval PIN. Returns the approving manager and records the approval.
 	"""
+	# Cancelling or removing what the kitchen was told to make always needs a
+	# reason, whoever does it: it is the record the owner reads later.
+	reason = (reason or "").strip()
+	if not reason:
+		_ask(_("Give a reason, then a manager or supervisor approves with their PIN."))
+
 	if roles.is_manager():
 		approver = frappe.session.user
 	elif not approval_pin:

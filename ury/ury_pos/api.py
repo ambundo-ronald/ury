@@ -1638,7 +1638,44 @@ def submit_checklist(pos_profile, checklist_type, items, pos_opening_entry=None)
 
 
 @frappe.whitelist()
+def get_merge_group(invoice):
+    """The bills merged with `invoice` (itself first), each with its items:
+    the Orders screen shows them as one list, or one bill's."""
+    from ury.ury import bill_merge
 
+    doc = frappe.get_doc("POS Invoice", invoice)
+    if not frappe.has_permission("POS Invoice", "read", doc=doc):
+        frappe.throw(frappe._("Not permitted to view this order"), frappe.PermissionError)
+    try:
+        user_branch = getBranch()
+    except frappe.ValidationError:
+        user_branch = None
+    if user_branch and doc.branch and doc.branch != user_branch:
+        frappe.throw(frappe._("Not permitted to view orders outside your active branch"), frappe.PermissionError)
+
+    bills = []
+    for name in bill_merge.members(invoice):
+        bill = frappe.db.get_value(
+            "POS Invoice", name, ["name", "restaurant_table", "waiter", "rounded_total", "grand_total"], as_dict=True
+        )
+        bills.append(
+            {
+                "name": name,
+                "table": bill.restaurant_table,
+                "waiter_name": frappe.get_cached_value("User", bill.waiter, "full_name") if bill.waiter else None,
+                "total": bill.rounded_total or bill.grand_total,
+                "items": frappe.get_all(
+                    "POS Invoice Item",
+                    filters={"parent": name, "parenttype": "POS Invoice"},
+                    fields=["name", "item_name", "qty", "rate", "amount"],
+                    order_by="idx",
+                ),
+            }
+        )
+    return bills
+
+
+@frappe.whitelist()
 def merge_bills(primary_invoice, secondary_invoice):
 
     try:
@@ -1681,76 +1718,38 @@ def merge_bills(primary_invoice, secondary_invoice):
         if primary_doc.branch != secondary_doc.branch:
             frappe.throw("Cannot merge bills from different branches.")
 
-        if primary_doc.custom_merged_pos_invoice:
-            frappe.throw("This bill already includes a merged bill.")
-
-        if secondary_doc.custom_merged_pos_invoice:
-            frappe.throw("The selected bill already includes another bill.")
-
         if not secondary_doc.items:
             frappe.throw("The selected bill has no items to merge.")
-        # Two halves of one split order: merging them back only undoes the
-        # split and confuses both bills. Pay them separately instead.
-        if primary_doc.custom_split_group and primary_doc.custom_split_group == secondary_doc.custom_split_group:
+
+        # Several bills paid as one: adding a bill to a merged bill joins its
+        # merge (ury.ury.bill_merge).
+        from ury.ury import bill_merge
+
+        group = bill_merge.members(primary_doc.name)
+        joining = bill_merge.members(secondary_doc.name)
+        if secondary_doc.name in group:
+            frappe.throw("These bills are already merged.")
+
+        # Halves of one split order: merging them back only undoes the split
+        # and confuses the bills. Pay them separately instead.
+        split_groups = {
+            frappe.db.get_value("POS Invoice", name, "custom_split_group") for name in group
+        } - {None, ""}
+        if any(
+            frappe.db.get_value("POS Invoice", name, "custom_split_group") in split_groups for name in joining
+        ):
             frappe.throw("These bills were split from the same order. Pay them separately.")
 
-
-        def update_merge_details(target_invoice,source_invoice,):
-
-            doc = frappe.get_doc("POS Invoice",target_invoice,)
-
-            # clear old rows
-            doc.set("custom_merged_pos_invoice_details",[],)
-
-            # only linked invoice items
-            for item in source_invoice.items:
-
-                doc.append(
-                    "custom_merged_pos_invoice_details",
-                    {
-                        "item_code": item.item_code,
-                        "item_name": item.item_name,
-                        "qty": item.qty,
-                        "rate": item.rate,
-                        "amount": item.amount,
-                    },
-                )
-
-            doc.custom_merged_total = source_invoice.rounded_total
-
-            doc.flags.ignore_version = True
-
-            doc.save(
-                ignore_version=True,
-            )
-
-
-        # Update merge references directly
-        frappe.db.set_value(
-            "POS Invoice",
-            primary_doc.name,
-            "custom_merged_pos_invoice",
-            secondary_doc.name,
-            update_modified=False,
+        merge_group = (
+            primary_doc.get("custom_merge_group")
+            or secondary_doc.get("custom_merge_group")
+            or frappe.generate_hash(length=10)
         )
-
-        frappe.db.set_value(
-            "POS Invoice",
-            secondary_doc.name,
-            "custom_merged_pos_invoice",
-            primary_doc.name,
-            update_modified=False,
-        )
-
-
-        # Build detail table
-        update_merge_details(primary_doc.name,secondary_doc,)
-
-        update_merge_details(secondary_doc.name,primary_doc,)
-
-
+        everyone = group + [name for name in joining if name not in group]
+        for name in everyone:
+            frappe.db.set_value("POS Invoice", name, "custom_merge_group", merge_group, update_modified=False)
+        bill_merge.refresh(everyone)
         frappe.db.commit()
-
 
         return {
             "status": "success",

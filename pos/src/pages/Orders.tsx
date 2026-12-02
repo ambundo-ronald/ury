@@ -126,8 +126,7 @@ export default function Orders() {
   const canMergeBill = useMemo(() => {
     if (!selectedOrder || selectedOrderItems.length === 0) return false;
     if (!isOrderEditable(selectedOrder.status)) return false;
-    if (isMergedBill(selectedOrder)) return false;
-    if (isSecondaryMergedBill) return false;
+    // A merged bill can take more bills (several orders paid as one).
     // Merging bills is for cashiers and above, never waiters.
     return canMergeTables(posStore.posProfile);
   }, [selectedOrder, selectedOrderItems, isSecondaryMergedBill, posStore.posProfile]);
@@ -754,7 +753,8 @@ export default function Orders() {
                 </div>
               </div>
 
-              {/* Order Items */}
+              {/* Order Items (a merged bill lists them in MergedBillPanel above) */}
+              {!isMergedBill(selectedOrder) && (
               <div className="mb-6">
                 <h3 className="text-lg font-semibold text-gray-900 mb-4">{t('order.items_title')}</h3>
                 <div className="space-y-3">
@@ -773,6 +773,7 @@ export default function Orders() {
                   ))}
                 </div>
               </div>
+              )}
 
               {/* Taxes */}
               {selectedOrderTaxes.length > 0 && (
