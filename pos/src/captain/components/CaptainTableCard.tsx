@@ -63,7 +63,7 @@ const CaptainTableCard = ({
         : 'border-amber-400 bg-amber-50 text-amber-900';
 
   const statusLabel = isBilled
-    ? 'Billed'
+    ? 'Bill printed'
     : ownership === 'mine'
       ? 'Mine'
       : ownership === 'free'
@@ -93,7 +93,7 @@ const CaptainTableCard = ({
         <span className="truncate text-lg font-bold" title={table.name}>
           {table.name}
         </span>
-        {isBilled && <Lock className="h-4 w-4 shrink-0" aria-label="Billed / locked" />}
+        {isBilled && <Lock className="h-4 w-4 shrink-0" aria-label="Bill printed" />}
       </div>
 
       {hasMergePartners && (

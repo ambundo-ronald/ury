@@ -358,7 +358,7 @@
     "captain_transfer_success": "Captain transferred successfully",
     "no_destination_tables": "No vacant tables available in this branch",
     "transfer_not_for_merged": "Table transfer is not allowed for merged tables. Unmerge first.",
-    "order_already_billed": "This order has already been billed",
+    "order_already_billed": "This order's bill has already been printed",
     "no_captains_found": "No captains found"
   },
   "bill_split": {
@@ -432,11 +432,11 @@
     "aggregators": "Aggregators"
   },
   "order_status_types": {
-    "paid_all": "All billed",
-    "draft": "Pending",
-    "unbilled": "Unbilled",
-    "recently_paid": "Billed",
-    "paid": "Billed",
+    "paid_all": "All paid",
+    "draft": "Open",
+    "unbilled": "Bill printed",
+    "recently_paid": "Paid",
+    "paid": "Paid",
     "consolidated": "Consolidated",
     "return": "Return"
   },

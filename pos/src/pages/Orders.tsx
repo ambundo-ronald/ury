@@ -173,6 +173,12 @@ export default function Orders() {
     selectOrder(order);
   };
 
+  // Which list an order is in: an open order whose bill was printed shows "Bill printed".
+  const statusKey = (order: { status: string; invoice_printed?: number | string }) =>
+    order.status === 'Draft' && String(order.invoice_printed) === '1'
+      ? 'unbilled'
+      : order.status.toLowerCase().replace(/ /g, '_');
+
   // Helper function to get badge variant based on order status
   const getBadgeVariant = (status: string) => {
     switch (status) {
@@ -457,7 +463,7 @@ export default function Orders() {
                       </div>
                       <div className="min-w-0">{staff}</div>
                       <Badge variant={getBadgeVariant(order.status)}>
-                        {t(`order_status_types.${order.status.toLowerCase().replace(/ /g, '_')}`)}
+                        {t(`order_status_types.${statusKey(order)}`)}
                       </Badge>
                       <span className="text-end text-sm font-semibold tabular-nums text-primary">
                         {formatCurrency(cardTotal)}
@@ -516,7 +522,7 @@ export default function Orders() {
                       </div>
                       <div className="flex shrink-0 items-center gap-1">
                         <Badge variant={getBadgeVariant(order.status)}>
-                          {t(`order_status_types.${order.status.toLowerCase().replace(/ /g, '_')}`)}
+                          {t(`order_status_types.${statusKey(order)}`)}
                         </Badge>
                       </div>
                     </div>
@@ -651,7 +657,7 @@ export default function Orders() {
                     </>
                   )}
                   <Badge variant={getBadgeVariant(selectedOrder.status)}>
-                    {t(`order_status_types.${selectedOrder.status.toLowerCase().replace(/ /g, '_')}`)}
+                    {t(`order_status_types.${statusKey(selectedOrder)}`)}
                   </Badge>
                 </div>
               </div>
