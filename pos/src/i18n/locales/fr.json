@@ -405,11 +405,11 @@
     "aggregators": "Agrégateurs"
   },
   "order_status_types": {
-    "paid_all": "Toutes facturées",
-    "draft": "En attente",
-    "unbilled": "Non facturé",
-    "recently_paid": "Facturées",
-    "paid": "Facturée",
+    "paid_all": "Toutes payées",
+    "draft": "Ouverte",
+    "unbilled": "Addition imprimée",
+    "recently_paid": "Payées",
+    "paid": "Payée",
     "consolidated": "Consolidé",
     "return": "Retour"
   },

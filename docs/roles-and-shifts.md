@@ -61,6 +61,18 @@ With **POS Profile > "Waiters Can Add to Other Waiters' Tables"** ticked, any wa
 
 **Finding a table:** the Tables page has a search box that filters by table name.
 
+## Order lists
+
+Orders moves each order through three lists:
+
+| List | Meaning | Next step |
+|---|---|---|
+| **Open** | Taken, bill not printed. Items can still be added. | The waiter prints the bill. |
+| **Bill printed** | Waiting for payment. The table is free. | The cashier takes payment. |
+| **Paid** | Paid; the receipt prints. | Closed with the shift. |
+
+Adding an item to a "Bill printed" order sends it back to **Open**: the bill must be printed again with the new total before payment.
+
 ## Manager approval
 
 A cashier can **cancel an order**, and anyone below manager can **reduce or

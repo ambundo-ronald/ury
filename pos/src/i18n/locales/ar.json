@@ -238,9 +238,9 @@
         "aggregators": "منصات تجميع"
     },
     "order_status_types": {
-        "draft": "مسودة",
-        "unbilled": "غير مفوتر",
-        "recently_paid": "مدفوع مؤخراً",
+        "draft": "مفتوح",
+        "unbilled": "تمت طباعة الفاتورة",
+        "recently_paid": "مدفوع",
         "paid": "مدفوع",
         "consolidated": "مجمع",
         "return": "مرتجع"
