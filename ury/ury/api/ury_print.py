@@ -200,6 +200,11 @@ def qz_print_update(invoice):
                 if new_invoice_printed != 1 or new_table_status != 0:
                     return {"status": "Failure"}
         
+        # A merged pair prints as one bill: the partner is printed too.
+        partner = frappe.db.get_value("POS Invoice", invoice, "custom_merged_pos_invoice")
+        if partner and frappe.db.get_value("POS Invoice", partner, "docstatus") == 0:
+            frappe.db.set_value("POS Invoice", partner, "invoice_printed", 1, update_modified=False)
+
         return {"status": "Success"}
         
     except Exception as e:

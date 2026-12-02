@@ -1689,6 +1689,10 @@ def merge_bills(primary_invoice, secondary_invoice):
 
         if not secondary_doc.items:
             frappe.throw("The selected bill has no items to merge.")
+        # Two halves of one split order: merging them back only undoes the
+        # split and confuses both bills. Pay them separately instead.
+        if primary_doc.custom_split_group and primary_doc.custom_split_group == secondary_doc.custom_split_group:
+            frappe.throw("These bills were split from the same order. Pay them separately.")
 
 
         def update_merge_details(target_invoice,source_invoice,):

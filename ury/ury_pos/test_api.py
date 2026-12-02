@@ -198,7 +198,9 @@ class TestSearchPosInvoiceBranchScoping(FrappeTestCase):
         called_args = mock_get_all.call_args[1]
         self.assertEqual(called_args["filters"]["branch"], "Branch B")
         self.assertEqual(called_args["filters"]["status"], "draft")
-        self.assertEqual(called_args["filters"]["invoice_printed"], 0)
+        # "Unbilled" (shown as Bill printed): the bill is printed, not yet paid,
+        # the same as the Orders list (getPosInvoice).
+        self.assertEqual(called_args["filters"]["invoice_printed"], 1)
 
     @patch("ury.ury_pos.api.frappe.get_all")
     @patch("ury.ury_pos.api._enrich_split_group_meta")
