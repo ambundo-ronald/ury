@@ -36,9 +36,13 @@ import { t } from '../i18n';
 import { ViewToggle } from '../components/ViewToggle';
 import { useViewMode } from '../lib/view-mode';
 
-function getOrderTableLabel(order: Pick<POSInvoice, 'restaurant_table' | 'custom_merged_tables'>) {
+function getOrderTableLabel(
+  order: Pick<POSInvoice, 'restaurant_table' | 'custom_merged_tables'> & { table_bill_no?: number }
+) {
   if (!order.restaurant_table) return null;
-  return formatMergedTableLabel(order.restaurant_table, order.custom_merged_tables);
+  const label = formatMergedTableLabel(order.restaurant_table, order.custom_merged_tables);
+  // Guests sharing a table but paying apart: "T5 · Bill 2".
+  return order.table_bill_no ? `${label} · ${t('tables.bill_n', { n: order.table_bill_no })}` : label;
 }
 
 function isOrderEditable(status: string) {
@@ -225,6 +229,16 @@ export default function Orders() {
     if (!selectedOrder) return;
     setEditLoading(true);
     try {
+      // One order at a time (tabs hidden): opening this one replaces the cart.
+      const store = usePOSStore.getState();
+      if (
+        store.posProfile?.custom_hide_order_tabs &&
+        store.activeOrders.length > 0 &&
+        store.orderId !== selectedOrder.name &&
+        !window.confirm(t('orders.replace_cart'))
+      ) {
+        return;
+      }
       const res = await fetch(`/api/method/frappe.client.get?doctype=POS+Invoice&name=${selectedOrder.name}`);
       if (!res.ok) throw new Error('Failed to fetch order details');
       const data = await res.json();

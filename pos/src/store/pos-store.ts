@@ -103,6 +103,8 @@ interface OrderTabState {
   originalCartHash: string;
   /** The order's `modified` when it was loaded: the server refuses an update if it moved. */
   lastModifiedTime?: string | null;
+  /** A new bill on an occupied table (guests sharing it but paying apart). */
+  newTableBill?: boolean;
 }
 
 interface POSState {
@@ -123,6 +125,8 @@ interface POSState {
   loading: boolean;
   menuLoading: boolean;
   orderLoading: boolean;
+  /** The cart is a new bill on an occupied table (guests sharing it but paying apart). */
+  newTableBill: boolean;
   profileLoading: boolean;
   error: string | null;
   paymentModes: string[];
@@ -167,7 +171,8 @@ interface POSStore extends POSState {
   setSearchQuery: (query: string) => void;
   setTableSearchQuery: (query: string) => void;
   setSelectedCustomer: (customer: Customer | null) => void;
-  setSelectedTable: (table: string | null, room: string | null, doNotLoadOrder?: boolean) => void;
+  /** `bill`: one of several bills on the table, or NEW_TABLE_BILL for another bill on it. */
+  setSelectedTable: (table: string | null, room: string | null, doNotLoadOrder?: boolean, bill?: string | null) => void;
   setSelectedOrderType: (type: OrderType) => void;
   setQuickFilter: (filter: 'all' | 'special') => void;
   setSelectedItem: (item: MenuItem | null) => void;
@@ -184,7 +189,7 @@ interface POSStore extends POSState {
   validateQuantity: (quantity: number) => boolean;
   getItemPrice: (item: OrderItem) => number;
   getItemQuantityFromCart: (item: MenuItem) => number;
-  loadTableOrder: (table: string) => Promise<void>;
+  loadTableOrder: (table: string, invoice?: string) => Promise<void>;
   clearTableOrder: () => void;
   isMenuInteractionDisabled: () => boolean;
   isOrderInteractionDisabled: () => boolean;
@@ -300,6 +305,9 @@ const getInitialTabsState = () => {
 
 const initialTabsState = getInitialTabsState();
 
+/** setSelectedTable(..., bill): start another bill on an occupied table. */
+export const NEW_TABLE_BILL = '__new__';
+
 export const usePOSStore = create<POSStore>((set, get) => ({
   ...initialTabsState,
 
@@ -314,6 +322,7 @@ export const usePOSStore = create<POSStore>((set, get) => ({
   loading: false,
   menuLoading: false,
   orderLoading: false,
+  newTableBill: false,
   profileLoading: false,
   error: null,
   paymentModes: ['Cash'],
@@ -588,11 +597,15 @@ export const usePOSStore = create<POSStore>((set, get) => ({
   setSearchQuery: (query) => set({ searchQuery: query }),
   setTableSearchQuery: (query) => set({ tableSearchQuery: query }),
   setSelectedCustomer: (customer) => set({ selectedCustomer: customer }),
-  setSelectedTable: (table: string | null, room: string | null, doNotLoadOrder: boolean = false) => {
-    set({ selectedTable: table, selectedRoom: room });
+  setSelectedTable: (table: string | null, room: string | null, doNotLoadOrder: boolean = false, bill: string | null = null) => {
+    set({ selectedTable: table, selectedRoom: room, newTableBill: false });
     if (table ) {
-      if (!doNotLoadOrder) 
-        get().loadTableOrder(table);
+      if (bill === NEW_TABLE_BILL) {
+        // Another bill on this table: start from an empty cart.
+        get().clearTableOrder();
+        set({ newTableBill: true });
+      } else if (!doNotLoadOrder)
+        get().loadTableOrder(table, bill || undefined);
     } else {
       get().clearTableOrder();
     }
@@ -739,10 +752,10 @@ export const usePOSStore = create<POSStore>((set, get) => ({
     return cartItem?.quantity || 0;
   },
 
-  loadTableOrder: async (table: string) => {
+  loadTableOrder: async (table: string, invoice?: string) => {
     try {
       set({ orderLoading: true, error: null });
-      const response = await getTableOrder(table);
+      const response = await getTableOrder(table, invoice);
       const order = response.message;
       if (order && order.name && order.items && order.items.length > 0) {
         const orderItems: OrderItem[] = order.items.map(item => {
@@ -837,6 +850,7 @@ export const usePOSStore = create<POSStore>((set, get) => ({
   },
 
   resetOrderState: () => {
+    set({ newTableBill: false });
     const state = get();
     const { fetchMenuItems } = state;
     
@@ -863,6 +877,7 @@ export const usePOSStore = create<POSStore>((set, get) => ({
         orderComment: targetTabState.orderComment,
         originalCartHash: targetTabState.originalCartHash,
         lastModifiedTime: targetTabState.lastModifiedTime ?? null,
+        newTableBill: targetTabState.newTableBill ?? false,
         selectedItem: null,
         orderLoading: false,
         error: null,
@@ -908,6 +923,7 @@ export const usePOSStore = create<POSStore>((set, get) => ({
       orderComment: state.orderComment,
       originalCartHash: state.originalCartHash,
       lastModifiedTime: state.lastModifiedTime,
+      newTableBill: state.newTableBill,
     };
     
     const newTabId = uuidv4();
@@ -966,6 +982,7 @@ export const usePOSStore = create<POSStore>((set, get) => ({
       orderComment: state.orderComment,
       originalCartHash: state.originalCartHash,
       lastModifiedTime: state.lastModifiedTime,
+      newTableBill: state.newTableBill,
     };
 
     const newHeldTabs = { ...state.heldTabs, [state.activeTabId]: currentTabState };
@@ -985,6 +1002,7 @@ export const usePOSStore = create<POSStore>((set, get) => ({
       orderComment: targetTabState.orderComment,
         originalCartHash: targetTabState.originalCartHash,
         lastModifiedTime: targetTabState.lastModifiedTime ?? null,
+        newTableBill: targetTabState.newTableBill ?? false,
     });
   },
 
@@ -1043,6 +1061,7 @@ export const usePOSStore = create<POSStore>((set, get) => ({
         orderComment: targetTabState.orderComment,
         originalCartHash: targetTabState.originalCartHash,
         lastModifiedTime: targetTabState.lastModifiedTime ?? null,
+        newTableBill: targetTabState.newTableBill ?? false,
         selectedItem: null,
         orderLoading: false,
         error: null,
@@ -1055,6 +1074,27 @@ export const usePOSStore = create<POSStore>((set, get) => ({
 
   openDraftOrderInNewTab: (draft) => {
     const state = get();
+
+    // POS Profile "Hide Order Tabs": one order at a time, so open it in the cart.
+    if (state.posProfile?.custom_hide_order_tabs) {
+      set({
+        activeOrders: draft.items,
+        selectedCustomer: draft.customer,
+        selectedOrderType: draft.orderType,
+        selectedTable: draft.table,
+        selectedRoom: draft.room,
+        selectedAggregator: null,
+        orderId: draft.orderId,
+        isUpdatingOrder: true,
+        newTableBill: false,
+        lastModifiedTime: draft.modified ?? null,
+        orderComment: '',
+        originalCartHash: generateCartHash({ activeOrders: draft.items, selectedCustomer: draft.customer, orderComment: '' }),
+        selectedItem: null,
+        error: null,
+      });
+      return;
+    }
 
     // Check if this draft order is already open in any tab
     // Check active tab first
@@ -1081,6 +1121,7 @@ export const usePOSStore = create<POSStore>((set, get) => ({
         orderComment: state.orderComment,
       originalCartHash: state.originalCartHash,
       lastModifiedTime: state.lastModifiedTime,
+      newTableBill: state.newTableBill,
       };
       const newHeldTabs = { ...state.heldTabs, [state.activeTabId]: currentTabState };
       const targetTabState = newHeldTabs[existingTabId];
@@ -1098,6 +1139,7 @@ export const usePOSStore = create<POSStore>((set, get) => ({
         orderComment: targetTabState.orderComment,
         originalCartHash: targetTabState.originalCartHash,
         lastModifiedTime: targetTabState.lastModifiedTime ?? null,
+        newTableBill: targetTabState.newTableBill ?? false,
       });
       return;
     }
@@ -1115,6 +1157,7 @@ export const usePOSStore = create<POSStore>((set, get) => ({
       orderComment: state.orderComment,
       originalCartHash: state.originalCartHash,
       lastModifiedTime: state.lastModifiedTime,
+      newTableBill: state.newTableBill,
     };
 
     // Create a new tab for the draft order
@@ -1174,6 +1217,7 @@ usePOSStore.subscribe((state) => {
       orderComment: state.orderComment,
       originalCartHash: state.originalCartHash,
       lastModifiedTime: state.lastModifiedTime,
+      newTableBill: state.newTableBill,
     }
   };
   localStorage.setItem('posOrderTabsData', JSON.stringify(dataToSave));

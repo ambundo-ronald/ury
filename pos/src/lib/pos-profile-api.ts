@@ -73,6 +73,8 @@ export interface PosProfileFull {
 export interface PosProfileCombined extends PosProfileFull {
   /** POS Profile: print the receipt as soon as payment is taken. */
   print_receipt_on_order_complete?: number;
+  /** One order at a time on each POS screen: no tabs above the cart. */
+  custom_hide_order_tabs?: number;
   // Add limited fields that don't exist in full profile
   waiter: string;
   cashier: string;

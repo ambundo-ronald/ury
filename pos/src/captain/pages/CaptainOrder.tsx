@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ChevronLeft, ClipboardList, Loader2, UtensilsCrossed } from 'lucide-react';
 import { Button, Spinner, cn, showToast } from '@ury/ui';
 import { formatCurrency } from '@ury/core';
@@ -45,6 +45,9 @@ type Mode = 'menu' | 'order';
 export default function CaptainOrder() {
   const { withApproval } = useManagerApproval();
   const { table } = useParams<{ table: string }>();
+  // One of several bills on the table, or 'new' for another bill on it.
+  const [searchParams] = useSearchParams();
+  const bill = searchParams.get('bill');
   const navigate = useNavigate();
   const user = useRootStore((state: RootState) => state.user);
 
@@ -57,7 +60,7 @@ export default function CaptainOrder() {
     alreadyOrderedLines,
     newOrChangedLines,
     reductionPendingLines,
-  } = useTableOrderContext(table);
+  } = useTableOrderContext(table, bill);
 
   const {
     activeOrders,
@@ -213,6 +216,7 @@ export default function CaptainOrder() {
         last_invoice: isUpdatingOrder ? orderId : null,
         last_modified_time: isUpdatingOrder ? (lastModifiedTime || undefined) : undefined,
         invoice: isUpdatingOrder ? orderId : null,
+        new_bill: !isUpdatingOrder && usePOSStore.getState().newTableBill ? (1 as const) : undefined,
         waiter: user.name,
         comments: orderComment || undefined,
       };

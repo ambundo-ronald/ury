@@ -53,10 +53,12 @@ export interface TableOrder {
  * @param table_no The table number to fetch the order for
  * @returns The order details and customer information if an active order exists
  */
-export async function getTableOrder(table_no: string): Promise<TableOrder> {
+export async function getTableOrder(table_no: string, invoice?: string): Promise<TableOrder> {
   try {
-    const res = await call.get('ury.ury.doctype.ury_order.ury_order.get_order_invoice', { 
-      table: table_no
+    const res = await call.get('ury.ury.doctype.ury_order.ury_order.get_order_invoice', {
+      table: table_no,
+      // One of several bills on the table.
+      ...(invoice ? { invoiceNo: invoice } : {}),
     });
     return res as TableOrder;
   } catch (error) {
@@ -91,6 +93,40 @@ export interface SyncOrderRequest {
   /** A manager's approval PIN, when removing items already sent to the kitchen. */
   approval_pin?: string;
   approval_reason?: string;
+  /** Start another bill on an occupied table (guests sharing it but paying apart). */
+  new_bill?: 1;
+}
+
+/** An unpaid bill on a table: guests sharing a table can each have one. */
+export interface TableBill {
+  name: string;
+  bill_no: number;
+  waiter: string | null;
+  waiter_name: string | null;
+  total: number;
+  invoice_printed: number;
+  items: number;
+  /** This user may open it (their own, or they may serve any table). */
+  can_open: boolean;
+}
+
+/** {table: unpaid bills} for the given tables. */
+export async function getOpenBillCounts(tables: string[]): Promise<Record<string, number>> {
+  if (!tables.length) return {};
+  const res = await call.get<{ message: { restaurant_table: string }[] }>('frappe.client.get_list', {
+    doctype: 'POS Invoice',
+    filters: JSON.stringify([['docstatus', '=', 0], ['restaurant_table', 'in', tables]]),
+    fields: JSON.stringify(['restaurant_table']),
+    limit_page_length: 0,
+  });
+  const counts: Record<string, number> = {};
+  for (const row of res.message ?? []) counts[row.restaurant_table] = (counts[row.restaurant_table] || 0) + 1;
+  return counts;
+}
+
+export async function getTableBills(table: string): Promise<TableBill[]> {
+  const res = await call.get<{ message: TableBill[] }>('ury.ury.doctype.ury_order.ury_order.get_table_bills', { table });
+  return res.message ?? [];
 }
 
 /**

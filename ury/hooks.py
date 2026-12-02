@@ -450,6 +450,8 @@ fixtures = [
                     "Stock Entry-custom_pos_closing_entry",
                     "POS Profile-custom_waiters_add_to_other_tables",
                     "POS Invoice-custom_waiter_credits",
+                    "POS Profile-custom_hide_order_tabs",
+                    "POS Invoice-custom_table_bill_no",
                     "Printer Settings-kot_print_format_",
                     "Printer Settings-kot",
                     "POS Profile-kot_naming_series",

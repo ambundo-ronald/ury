@@ -259,6 +259,7 @@ def _backfill_split_groups(invoices):
 
 def _add_staff_names(invoices):
     """The waiter's display name, so staff spot their orders at a glance."""
+    _add_table_bills(invoices)
     users = {inv.get("waiter") for inv in invoices if inv.get("waiter")}
     if not users:
         return invoices
@@ -268,6 +269,33 @@ def _add_staff_names(invoices):
     for inv in invoices:
         inv["waiter_name"] = names.get(inv.get("waiter")) or inv.get("waiter")
     return invoices
+
+
+def _add_table_bills(invoices):
+    """Bill number on its table, when the table has more than one unpaid
+    bill (guests sharing a table but paying apart): "T5 · Bill 2"."""
+    names = [inv.get("name") for inv in invoices if inv.get("name") and inv.get("restaurant_table")]
+    if not names:
+        return
+    numbers = dict(
+        frappe.get_all(
+            "POS Invoice", filters={"name": ["in", names]}, fields=["name", "custom_table_bill_no"], as_list=True
+        )
+    )
+    tables = list({inv.get("restaurant_table") for inv in invoices if inv.get("restaurant_table")})
+    counts = {}
+    for table in frappe.get_all(
+        "POS Invoice",
+        filters={"restaurant_table": ["in", tables], "docstatus": 0},
+        pluck="restaurant_table",
+        limit_page_length=0,
+    ):
+        counts[table] = counts.get(table, 0) + 1
+    for inv in invoices:
+        number = numbers.get(inv.get("name"))
+        open_bills = counts.get(inv.get("restaurant_table"), 0)
+        if number and (number > 1 or open_bills > 1):
+            inv["table_bill_no"] = number
 
 
 def _enrich_split_group_meta(invoices):
