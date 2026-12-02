@@ -148,6 +148,15 @@ class TestSharedTable(FrappeTestCase):
 		self.assertAlmostEqual(flt(rows[self.waiter_a].sales_amount), round(a_share, 2), delta=0.02)
 		self.assertAlmostEqual(flt(rows[self.waiter_b].sales_amount), round(total - a_share, 2), delta=0.02)
 
+		# The dashboard's "Waiter Sales Today" splits it the same way.
+		from ury.ury.api.ury_dashboard import get_waiter_sales
+
+		frappe.cache().delete_value(f"ury_dashboard_waiter_sales:{self.restaurant.branch}")
+		today = {r["waiter"]: r for r in get_waiter_sales(self.restaurant.branch)}
+		self.assertAlmostEqual(today[self.waiter_a]["sales"], round(a_share, 2), delta=0.02)
+		self.assertAlmostEqual(today[self.waiter_b]["sales"], round(total - a_share, 2), delta=0.02)
+		self.assertEqual(today[self.waiter_a]["waiter_name"], "waiter.a")
+
 	def pay(self):
 		from ury.ury.api.ury_print import qz_print_update
 		from ury.ury.doctype.ury_order.ury_order import make_invoice

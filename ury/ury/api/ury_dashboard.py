@@ -326,5 +326,91 @@ def get_floor_load(branch=None):
 		as_dict=True,
 	)
 
+	for row in rows:
+		row["waiter_name"] = _full_name(row["waiter"])
+
+	frappe.cache().set_value(cache_key, rows, expires_in_sec=30)
+	return rows
+
+
+def _full_name(user):
+	return frappe.get_cached_value("User", user, "full_name") or user
+
+
+@frappe.whitelist(methods=["GET"])
+def get_waiter_sales(branch=None):
+	"""Each waiter's sales for today's business day (the same day as Today's
+	Sales): paid bills, and bills still open.
+
+	A bill is shared by the waiters who raised its items (ury.ury.waiter_credit):
+	each gets their items' share of the bill. Bills without credit rows count
+	wholly for the order's waiter.
+	"""
+	_require_dashboard()
+	cache_key = f"ury_dashboard_waiter_sales:{branch}"
+	cached = frappe.cache().get_value(cache_key)
+	if cached:
+		return cached
+
+	start, end = _business_day_bounds(branch)
+	filters = {"docstatus": ["<", 2], "creation": ["<", end]}
+	if branch:
+		filters["branch"] = branch
+	paid_filters = dict(filters, docstatus=1, status=["in", ["Paid", "Consolidated"]])
+	paid = [
+		inv
+		for inv in frappe.get_all(
+			"POS Invoice",
+			filters=paid_filters,
+			fields=["name", "waiter", "grand_total", "posting_date", "posting_time"],
+			limit_page_length=0,
+		)
+		if start <= get_datetime(f"{inv.posting_date} {inv.posting_time}") < end
+	]
+	open_bills = frappe.get_all(
+		"POS Invoice",
+		filters=dict(filters, docstatus=0, creation=["between", [start, end]]),
+		fields=["name", "waiter", "grand_total"],
+		limit_page_length=0,
+	)
+
+	credits = {}
+	names = [inv.name for inv in paid + open_bills]
+	if names and frappe.db.has_column("URY Waiter Credit", "waiter"):
+		for row in frappe.get_all(
+			"URY Waiter Credit",
+			filters={"parent": ["in", names], "parenttype": "POS Invoice"},
+			fields=["parent", "waiter", "amount"],
+			limit_page_length=0,
+		):
+			credits.setdefault(row.parent, {}).setdefault(row.waiter, 0)
+			credits[row.parent][row.waiter] += row.amount or 0
+
+	waiters = {}
+
+	def add(inv, key):
+		shares = credits.get(inv.name)
+		total = sum(shares.values()) if shares else 0
+		if not total:
+			shares, total = ({inv.waiter: 1}, 1) if inv.waiter else ({}, 0)
+		for waiter, amount in shares.items():
+			row = waiters.setdefault(
+				waiter, {"waiter": waiter, "waiter_name": _full_name(waiter), "sales": 0, "orders": 0, "open": 0}
+			)
+			row[key] += (inv.grand_total or 0) * amount / total
+			if key == "sales":
+				row["orders"] += 1
+
+	for inv in paid:
+		add(inv, "sales")
+	for inv in open_bills:
+		add(inv, "open")
+
+	rows = sorted(waiters.values(), key=lambda r: (r["sales"], r["open"]), reverse=True)
+	for row in rows:
+		row["sales"] = round(row["sales"], 2)
+		row["open"] = round(row["open"], 2)
+		row["average"] = round(row["sales"] / row["orders"], 2) if row["orders"] else 0
+
 	frappe.cache().set_value(cache_key, rows, expires_in_sec=30)
 	return rows

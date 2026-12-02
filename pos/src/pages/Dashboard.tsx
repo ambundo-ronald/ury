@@ -36,6 +36,9 @@ export default function Dashboard() {
   const [shiftMetrics, setShiftMetrics] = useState<any>(null);
   const [baseline, setBaseline] = useState<any>(null);
   const [floorLoad, setFloorLoad] = useState<any[]>([]);
+  const [waiterSales, setWaiterSales] = useState<any[]>([]);
+  const [waiterSalesLoading, setWaiterSalesLoading] = useState(false);
+  const [waiterSalesError, setWaiterSalesError] = useState<string | null>(null);
   const [runningLow, setRunningLow] = useState<any[]>([]);
   const [needsAttention, setNeedsAttention] = useState<any[]>([]);
   const [notifications, setNotifications] = useState<any[]>([]);
@@ -152,6 +155,21 @@ export default function Dashboard() {
         setFloorLoadLoading(false);
       }
 
+      // Fetch each waiter's sales today
+      setWaiterSalesLoading(true);
+      setWaiterSalesError(null);
+      try {
+        const salesRes = await call.get('ury.ury.api.ury_dashboard.get_waiter_sales', {
+          branch: posProfile.branch
+        });
+        setWaiterSales(Array.isArray(salesRes.message) ? salesRes.message : []);
+      } catch (err) {
+        setWaiterSalesError('Failed to load waiter sales');
+        console.error('Error fetching waiter sales:', err);
+      } finally {
+        setWaiterSalesLoading(false);
+      }
+
       // Fetch running low items
       setRunningLowLoading(true);
       setRunningLowError(null);
@@ -229,6 +247,7 @@ export default function Dashboard() {
   // Calculate max minutes for service line bar height
   const maxMinutes = Math.max(90, ...serviceLine.filter(t => t.minutes !== null).map((t: any) => t.minutes), 1);
   const maxTableCount = Math.max(...floorLoad.map((f: any) => f.table_count), 1);
+  const maxWaiterSales = Math.max(...waiterSales.map((w: any) => w.sales + w.open), 1);
 
   return (
     <div className="h-full overflow-y-auto p-6 bg-gray-50 space-y-6">
@@ -334,6 +353,55 @@ export default function Dashboard() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Waiter sales today: paid, and still open */}
+      <Card className="bg-white border border-gray-200">
+        <CardContent className="p-6">
+          <div className="flex items-center justify-between gap-2 mb-4">
+            <h3 className="text-lg font-semibold text-gray-900">Waiter Sales Today</h3>
+            <span className="text-xs text-gray-600">Paid · Open</span>
+          </div>
+          {waiterSalesError ? (
+            <p className="text-red-600 text-sm">Failed to load</p>
+          ) : waiterSalesLoading && waiterSales.length === 0 ? (
+            <p className="text-gray-600 text-sm">Loading...</p>
+          ) : waiterSales.length === 0 ? (
+            <p className="text-gray-600 text-sm">No sales yet today.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="text-left text-xs text-gray-600 border-b border-gray-200">
+                    <th className="py-2 pe-3 font-medium">Waiter</th>
+                    <th className="py-2 px-3 font-medium text-right">Orders paid</th>
+                    <th className="py-2 px-3 font-medium text-right">Avg. order</th>
+                    <th className="py-2 px-3 font-medium text-right">Open</th>
+                    <th className="py-2 ps-3 font-medium text-right">Sales</th>
+                    <th className="py-2 ps-4 font-medium w-1/4 min-w-[120px]"></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {waiterSales.map((w: any) => (
+                    <tr key={w.waiter} className="border-b border-gray-100 last:border-b-0">
+                      <td className="py-2 pe-3 font-medium text-gray-900">{w.waiter_name || w.waiter}</td>
+                      <td className="py-2 px-3 text-right text-gray-700">{w.orders}</td>
+                      <td className="py-2 px-3 text-right text-gray-700">{formatCurrency(w.average)}</td>
+                      <td className="py-2 px-3 text-right text-gray-700">{w.open ? formatCurrency(w.open) : '—'}</td>
+                      <td className="py-2 ps-3 text-right font-semibold text-blue-600">{formatCurrency(w.sales)}</td>
+                      <td className="py-2 ps-4">
+                        <div className="flex h-2 w-full overflow-hidden rounded-full bg-gray-200" title={`${formatCurrency(w.sales)} paid, ${formatCurrency(w.open)} open`}>
+                          <div className="h-full bg-blue-600" style={{ width: `${(w.sales / maxWaiterSales) * 100}%` }} />
+                          <div className="h-full bg-blue-300" style={{ width: `${(w.open / maxWaiterSales) * 100}%` }} />
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       {/* 3. Two-column layout (v3-test design) */}
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-6">
@@ -485,7 +553,7 @@ export default function Dashboard() {
                   {floorLoad.map((waiter, idx) => (
                     <div key={idx}>
                       <div className="flex items-center justify-between mb-1">
-                        <span className="text-sm font-medium text-gray-700">{waiter.waiter}</span>
+                        <span className="text-sm font-medium text-gray-700">{waiter.waiter_name || waiter.waiter}</span>
                         <span className="text-xs text-gray-600">{waiter.table_count} table{waiter.table_count !== 1 ? 's' : ''}</span>
                       </div>
                       <div className="w-full h-2 bg-gray-200 rounded-full overflow-hidden">
