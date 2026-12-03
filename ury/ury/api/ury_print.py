@@ -17,6 +17,7 @@ standard_format = "templates/print_formats/standard.html"
 from frappe.www.printview import validate_print_permission
 
 from ury.ury import roles as ury_roles
+from ury.ury.printing import copies
 
 
 @frappe.whitelist()
@@ -30,8 +31,16 @@ def network_printing(
 ):
     validate_print_permission(frappe.get_doc(doctype, name))
     ury_roles.require_bill_printing(doctype, name)
+    return _network_print(doctype, name, printer_setting, print_format, doc, no_letterhead)
 
+
+def _network_print(doctype, name, printer_setting, print_format=None, doc=None, no_letterhead=0, copy=None):
+    """`copy`: print COPY on top (a reprint). Worked out here unless the caller
+    already did, for one print going to several printers."""
     from ury.ury.printing import queue
+
+    if copy is None:
+        copy = doctype == "POS Invoice" and copies.is_copy(name)
 
     # Marking a bill printed (below) keeps the order's `modified`: printing is
     # not an edit, and the POS refuses the next change to an order whose
@@ -49,6 +58,7 @@ def network_printing(
                 if doctype == "POS Invoice"
                 else name
             ),
+            copy=copy,
         )
         if doctype == "POS Invoice":
             restaurant_table, invoice_printed = frappe.db.get_value(
@@ -74,22 +84,31 @@ def network_printing(
             return f"Failed to connect to the printer: {str(e)}"
 
         try:
-            output = PdfWriter()
-            output = frappe.get_print(
-                doctype,
-                name,
-                print_format,
-                doc=doc,
-                no_letterhead=no_letterhead,
-                as_pdf=True,
-                output=output,
-            )
+            if copy:
+                from frappe.utils.pdf import get_pdf
+
+                html = frappe.get_print(doctype, name, print_format, doc=doc, no_letterhead=no_letterhead)
+                output = get_pdf(copies.mark(html))
+            else:
+                output = PdfWriter()
+                output = frappe.get_print(
+                    doctype,
+                    name,
+                    print_format,
+                    doc=doc,
+                    no_letterhead=no_letterhead,
+                    as_pdf=True,
+                    output=output,
+                )
             file_path = os.path.join(
                 "/", "tmp", f"frappe-pdf-{frappe.generate_hash()}.pdf"
             )
             try:
                 with open(file_path, "wb") as f:
-                    output.write(f)
+                    if isinstance(output, bytes):
+                        f.write(output)
+                    else:
+                        output.write(f)
                 conn.printFile(print_settings.printer_name, file_path, name, {})
 
                 restaurant_table, invoice_printed, name = frappe.db.get_value(
@@ -125,9 +144,12 @@ def select_network_printer(pos_profile, invoice_id):
     # A waiter signed in at a station with its own bill printer prints there.
     from ury.ury.station.session import station_bill_printer
 
+    # One print, even on several printers: all copies or none.
+    copy = copies.is_copy(invoice_id)
+
     station_printer = station_bill_printer()
     if station_printer:
-        return network_printing("POS Invoice", invoice_id, station_printer, print_format)
+        return _network_print("POS Invoice", invoice_id, station_printer, print_format, copy=copy)
 
     if table:
         room = frappe.db.get_value("URY Table", table, "restaurant_room")
@@ -139,8 +161,8 @@ def select_network_printer(pos_profile, invoice_id):
         )
         if room_bill_printers:
             for printer in room_bill_printers:
-                print = network_printing(
-                    "POS Invoice", invoice_id, printer, print_format
+                print = _network_print(
+                    "POS Invoice", invoice_id, printer, print_format, copy=copy
                 )
             return print
 
@@ -153,8 +175,8 @@ def select_network_printer(pos_profile, invoice_id):
         )
         if pos_bill_printers:
             for printer in pos_bill_printers:
-                print = network_printing(
-                    "POS Invoice", invoice_id, printer, print_format
+                print = _network_print(
+                    "POS Invoice", invoice_id, printer, print_format, copy=copy
                 )
             return print
 
@@ -198,6 +220,9 @@ def qz_print_update(invoice):
 
         for partner in bill_merge.members(invoice)[1:]:
             frappe.db.set_value("POS Invoice", partner, "invoice_printed", 1, update_modified=False)
+
+        # Every way of printing ends here, once per print: the next one is a copy.
+        copies.count_print(invoice)
 
         return {"status": "Success"}
         

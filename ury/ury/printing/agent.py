@@ -153,12 +153,17 @@ def render(job):
 	from frappe.utils import scrub_urls
 
 	if job.content:
-		return scrub_urls(job.content)
-	frappe.flags.ignore_print_permissions = True
-	try:
-		html = frappe.get_print(job.reference_doctype, job.reference_name, job.print_format or None, no_letterhead=1)
-	finally:
-		frappe.flags.ignore_print_permissions = False
+		html = job.content
+	else:
+		frappe.flags.ignore_print_permissions = True
+		try:
+			html = frappe.get_print(job.reference_doctype, job.reference_name, job.print_format or None, no_letterhead=1)
+		finally:
+			frappe.flags.ignore_print_permissions = False
+	if job.get("is_copy"):
+		from ury.ury.printing.copies import mark
+
+		html = mark(html)
 	return scrub_urls(html)
 
 

@@ -88,7 +88,7 @@ def agent_for_printer(printer_setting):
 	return agents[0]
 
 
-def _new_job(doctype, name, printer_setting, print_format, branch, label, agent):
+def _new_job(doctype, name, printer_setting, print_format, branch, label, agent, copy=False):
 	return frappe.get_doc(
 		{
 			"doctype": "URY Print Job",
@@ -101,6 +101,7 @@ def _new_job(doctype, name, printer_setting, print_format, branch, label, agent)
 			"reference_name": name,
 			"print_format": print_format,
 			"requested_by": frappe.session.user,
+			"is_copy": 1 if copy else 0,
 		}
 	)
 
@@ -116,10 +117,11 @@ def send_html(doctype, name, printer_setting, html, print_format=None, branch=No
 	return "Queued"
 
 
-def send(doctype, name, printer_setting, print_format=None, branch=None, label=None):
-	"""Print a document on a printer. Returns "Queued", "Printed" or "Failed"."""
+def send(doctype, name, printer_setting, print_format=None, branch=None, label=None, copy=False):
+	"""Print a document on a printer. Returns "Queued", "Printed" or "Failed".
+	`copy`: a reprint, printed with COPY on top."""
 	agent = agent_for_printer(printer_setting)
-	job = _new_job(doctype, name, printer_setting, print_format, branch, label, agent)
+	job = _new_job(doctype, name, printer_setting, print_format, branch, label, agent, copy)
 	if agent:
 		job.insert(ignore_permissions=True)
 		return "Queued"

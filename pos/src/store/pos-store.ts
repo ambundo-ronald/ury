@@ -266,18 +266,26 @@ const getInitialTabsState = () => {
     const saved = localStorage.getItem('posOrderTabsData');
     if (saved) {
       const data = JSON.parse(saved);
-      if (data && data.tabOrder && data.tabOrder.length > 0) {
-        const correctedTabOrder = data.tabOrder.map((tab: any) => ({
-          ...tab,
-          name: typeof tab.name === 'string' ? tab.name.replace(/^Order /, 'Tab ') : tab.name
-        }));
-        return {
-          tabOrder: correctedTabOrder,
-          activeTabId: data.activeTabId,
-          nextTabNumber: data.nextTabNumber,
-          heldTabs: data.heldTabs || {},
-          ...data.activeTabState
-        };
+      if (data && Array.isArray(data.tabOrder) && data.tabOrder.length > 0) {
+        const correctedTabOrder = data.tabOrder
+          .filter((tab: any) => tab && typeof tab.id === 'string')
+          .map((tab: any) => ({
+            ...tab,
+            name: typeof tab.name === 'string' ? tab.name.replace(/^Order /, 'Tab ') : String(tab.name ?? 'Tab')
+          }));
+        const active = data.activeTabState && typeof data.activeTabState === 'object' ? data.activeTabState : {};
+        // Saved by an older version, or half-written: start clean rather than crash.
+        if (correctedTabOrder.length > 0 && (active.activeOrders === undefined || Array.isArray(active.activeOrders))) {
+          return {
+            tabOrder: correctedTabOrder,
+            activeTabId: correctedTabOrder.some((tab: any) => tab.id === data.activeTabId) ? data.activeTabId : correctedTabOrder[0].id,
+            nextTabNumber: Number(data.nextTabNumber) || correctedTabOrder.length + 1,
+            heldTabs: data.heldTabs && typeof data.heldTabs === 'object' ? data.heldTabs : {},
+            ...active,
+            activeOrders: (active.activeOrders ?? []).filter((item: any) => item && typeof item === 'object'),
+          };
+        }
+        localStorage.removeItem('posOrderTabsData');
       }
     }
   } catch(e) {

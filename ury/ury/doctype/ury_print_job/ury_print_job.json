@@ -15,6 +15,7 @@
   "reference_name",
   "print_format",
   "requested_by",
+  "is_copy",
   "section_progress",
   "attempts",
   "claimed_at",
@@ -98,6 +99,14 @@
    "read_only": 1
   },
   {
+   "default": "0",
+   "description": "A reprint: prints with COPY on top.",
+   "fieldname": "is_copy",
+   "fieldtype": "Check",
+   "label": "Copy",
+   "read_only": 1
+  },
+  {
    "fieldname": "section_progress",
    "fieldtype": "Section Break",
    "label": "Progress"
@@ -138,7 +147,7 @@
  ],
  "in_create": 1,
  "links": [],
- "modified": "2026-11-21 12:00:00.000000",
+ "modified": "2026-12-03 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "URY",
  "name": "URY Print Job",
