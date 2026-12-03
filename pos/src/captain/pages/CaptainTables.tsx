@@ -5,7 +5,8 @@ import { Button, Input, Spinner, showToast } from '@ury/ui';
 import { t } from '../../i18n';
 import { useCaptainContext } from '../hooks/useCaptainContext';
 import { getRooms, getTables, checkTableReservation, type Room, type Table } from '../../lib/table-api';
-import { getTableOrder } from '../../lib/order-api';
+import { getTableBills, getTableOrder, type TableBill } from '../../lib/order-api';
+import TableBillsDialog from '../../components/TableBillsDialog';
 import { filterTablesBySearch, getMergeGroupMembers, sortTablesByMergeGroups, formatReservationTime, isReservationLockWindowActive } from '../../lib/table-utils';
 import {
   getActiveTableOrders,
@@ -136,6 +137,8 @@ export default function CaptainTables() {
   }, [selectedRoom, branch, loadTables, loadActiveOrders]);
 
   const [tableSearch, setTableSearch] = useState('');
+  const [billsTable, setBillsTable] = useState<string | null>(null);
+  const [tableBills, setTableBills] = useState<TableBill[]>([]);
   const tableGroups = useMemo(
     () => sortTablesByMergeGroups(filterTablesBySearch(tables, tableSearch)),
     [tables, tableSearch]
@@ -152,6 +155,19 @@ export default function CaptainTables() {
 
   const handleTableTap = async (table: Table, order: ActiveTableOrder | undefined) => {
     const ownership = resolveOwnership(table, order);
+
+    // Unpaid bills on this table (guests sharing it but paying apart):
+    // pick the group's bill or start a new one.
+    try {
+      const bills = await getTableBills(table.name);
+      if (bills.length > 0) {
+        setTableBills(bills);
+        setBillsTable(table.name);
+        return;
+      }
+    } catch {
+      // Fall through to the single-order flow below.
+    }
 
     if (ownership === 'free') {
       try {
@@ -273,6 +289,16 @@ export default function CaptainTables() {
 
   return (
     <div className="flex min-h-screen flex-col bg-gray-50">
+      <TableBillsDialog
+        table={billsTable}
+        bills={tableBills}
+        onOpenChange={(open) => !open && setBillsTable(null)}
+        onChoose={(bill) => {
+          const tableName = billsTable;
+          setBillsTable(null);
+          if (tableName) navigate(`/order/table/${tableName}?bill=${encodeURIComponent(bill ?? 'new')}`);
+        }}
+      />
       <div className="sticky top-0 z-10 border-b border-gray-200 bg-white p-3">
         <div className="flex items-center justify-between gap-2">
           <h1 className="text-lg font-bold text-gray-900">Tables</h1>

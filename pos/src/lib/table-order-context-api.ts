@@ -46,10 +46,11 @@ export interface TableOrderContextResponse {
   message: TableOrderContext;
 }
 
-export const getTableOrderContext = async (table: string): Promise<TableOrderContext> => {
+/** `bill`: one of several bills on the table, or 'new' for another bill on it. */
+export const getTableOrderContext = async (table: string, bill?: string | null): Promise<TableOrderContext> => {
   const res = await call.get<TableOrderContextResponse>(
     'ury.ury.doctype.ury_order.ury_order.get_table_order_context',
-    { table }
+    { table, ...(bill === 'new' ? { new_bill: 1 } : bill ? { invoice: bill } : {}) }
   );
   return res.message;
 };

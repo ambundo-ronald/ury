@@ -279,7 +279,8 @@
       "previous": "Previous",
       "next": "Next",
       "page": "Page {{number}}"
-    }
+    },
+    "replace_cart": "Open this order? The order in the cart that isn't saved will be discarded."
   },
   "tables": {
     "layout_view": "Layout View",
@@ -359,7 +360,15 @@
     "no_destination_tables": "No vacant tables available in this branch",
     "transfer_not_for_merged": "Table transfer is not allowed for merged tables. Unmerge first.",
     "order_already_billed": "This order has already been billed",
-    "no_captains_found": "No captains found"
+    "no_captains_found": "No captains found",
+    "bill_n": "Bill {{n}}",
+    "bills_title": "Table {{table}}: which bill?",
+    "bills_description": "Guests sharing this table but paying apart each have their own bill.",
+    "bill_items": "{{count}} items",
+    "bill_printed": "printed",
+    "new_bill": "New bill on this table",
+    "bills_count": "{{count}} bills",
+    "bill_item": "1 item"
   },
   "bill_split": {
     "split_bill": "Split bill",

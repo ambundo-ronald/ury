@@ -235,6 +235,11 @@ def restrict_existing_order(doc, event):
                 )
             )
 
+    # A second group at the same table, paying apart: asked for on purpose
+    # ("New bill on this table", see ury_order.sync_order new_bill).
+    if doc.flags.get("ury_new_table_bill"):
+        return
+
     invoice_exist = frappe.db.exists(
         "POS Invoice",
         {

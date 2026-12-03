@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AlertTriangle, Layout, Square } from 'lucide-react';
-import { usePOSStore } from '../store/pos-store';
+import { NEW_TABLE_BILL, usePOSStore } from '../store/pos-store';
 import { useRootStore } from '../store/root-store';
 import {
   getRooms,
@@ -26,7 +26,8 @@ import { Spinner } from '@ury/ui';
 import { Button } from '@ury/ui';
 import { Badge } from '@ury/ui';
 import { DINE_IN } from '../data/order-types';
-import { captainTransfer, getTableOrder, tableTransfer } from '../lib/order-api';
+import { captainTransfer, getOpenBillCounts, getTableBills, getTableOrder, tableTransfer, type TableBill } from '../lib/order-api';
+import TableBillsDialog from '../components/TableBillsDialog';
 import { printOrder } from '../lib/print';
 import { resolvePrintFormat } from '../lib/invoice-api';
 import { canCaptainTransfer, isUserRestrictedFromTableOrders } from '@ury/core';
@@ -68,6 +69,27 @@ const TableView = () => {
 
   const [error, setError] = useState<string | null>(null);
   const [printingTable, setPrintingTable] = useState<string | null>(null);
+  // Guests sharing a table but paying apart: which bill, or a new one?
+  const [billsTable, setBillsTable] = useState<string | null>(null);
+  const [tableBills, setTableBills] = useState<TableBill[]>([]);
+  const [billCounts, setBillCounts] = useState<Record<string, number>>({});
+
+  useEffect(() => {
+    let cancelled = false;
+    getOpenBillCounts(tables.filter((table) => table.occupied).map((table) => table.name))
+      .then((counts) => !cancelled && setBillCounts(counts))
+      .catch(() => !cancelled && setBillCounts({}));
+    return () => {
+      cancelled = true;
+    };
+  }, [tables]);
+
+  const openTableBill = (tableName: string, bill: string | null) => {
+    setBillsTable(null);
+    setSelectedOrderType(DINE_IN);
+    setSelectedTable(tableName, selectedRoom, false, bill ?? NEW_TABLE_BILL);
+    navigate('/pos');
+  };
   const [menuOpenForTable, setMenuOpenForTable] = useState<string | null>(null);
   const [mergeSourceTable, setMergeSourceTable] = useState<Table | null>(null);
   const [unmergeSourceTable, setUnmergeSourceTable] = useState<Table | null>(null);
@@ -331,6 +353,18 @@ const TableView = () => {
     if (isUserRestrictedFromTableOrders(user, posProfile)) {
       showToast.error(t('errors.dine_in_restricted') || 'Dine In is not available for your role');
       return;
+    }
+
+    // Unpaid bills on this table: pick the group's bill or start a new one.
+    try {
+      const bills = await getTableBills(tableName);
+      if (bills.length > 0) {
+        setTableBills(bills);
+        setBillsTable(tableName);
+        return;
+      }
+    } catch {
+      // Fall through to the single-order flow below.
     }
 
     // Check if table has an ongoing active order first
@@ -700,6 +734,7 @@ const TableView = () => {
         showCaptainTransfer={showCaptainTransfer}
         onReserve={isReservationEnabled ? () => setReservationTable(table) : undefined}
         onNavigate={() => handleNavigateToPOS(table.name)}
+        billCount={billCounts[table.name] ?? 0}
         onPreview={(event) => handlePreviewTable(table, event)}
         onPrint={canPrintBills(posProfile) ? (event) => handlePrintTable(table, event) : undefined}
         isPrinting={printingTable === table.name}
@@ -847,6 +882,12 @@ const TableView = () => {
       </div>
 
       {/* Dialogs */}
+      <TableBillsDialog
+        table={billsTable}
+        bills={tableBills}
+        onOpenChange={(open) => !open && setBillsTable(null)}
+        onChoose={(bill) => billsTable && openTableBill(billsTable, bill)}
+      />
       <TableMergeDialog
         open={mergeSourceTable !== null}
         onOpenChange={(open) => {

@@ -39,6 +39,8 @@ interface TableCardProps {
   isPrinting: boolean;
   onReserve?: () => void;
   isRestricted?: boolean;
+  /** Unpaid bills on this table: shown when guests share it but pay apart. */
+  billCount?: number;
 }
 
 const TableCard = ({
@@ -62,6 +64,7 @@ const TableCard = ({
   isPrinting,
   onReserve,
   isRestricted = false,
+  billCount = 0,
 }: TableCardProps) => {
   const isOccupied = table.occupied === 1;
   const isLockedByReservation =
@@ -118,6 +121,11 @@ const TableCard = ({
                 <Badge variant="warning" className="whitespace-nowrap">
                   {t('tables.occupied')}
                 </Badge>
+                {billCount > 1 && (
+                  <Badge variant="outline" className="whitespace-nowrap text-xs font-medium">
+                    {t('tables.bills_count', { count: billCount })}
+                  </Badge>
+                )}
                 {isLockedByReservation && (
                   <Badge
                     variant="outline"
