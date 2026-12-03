@@ -340,6 +340,7 @@
     "bill_items": "{{count}} articles",
     "bill_printed": "imprimée",
     "new_bill": "Nouvelle addition sur cette table",
+    "taken_by": "C'est la table de {{waiter}}. Seul ce serveur, ou un responsable, peut ouvrir une nouvelle addition ici.",
     "bills_count": "{{count}} additions",
     "bill_item": "1 article"
   },

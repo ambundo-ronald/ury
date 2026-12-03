@@ -48,14 +48,15 @@ class TestTableBills(FrappeTestCase):
 		finally:
 			frappe.set_user("Administrator")
 
-	def order(self, item, invoice=None, new_bill=None, also=None):
+	def order(self, item, invoice=None, new_bill=None, also=None, waiter=None):
 		from ury.ury.doctype.ury_order.ury_order import sync_order
 
+		waiter = waiter or self.waiter
 		result = self.as_user(
-			self.waiter, sync_order,
+			waiter, sync_order,
 			items=[{"item": i.item, "item_name": i.item_name, "rate": i.rate, "qty": 1} for i in [item] + (also or [])],
 			cashier=None, owner=None, mode_of_payment="Cash", no_of_pax=2, last_invoice=invoice,
-			waiter=self.waiter, pos_profile=self.restaurant.profile, table=self.table, invoice=invoice,
+			waiter=waiter, pos_profile=self.restaurant.profile, table=self.table, invoice=invoice,
 			order_type="Dine In", new_bill=new_bill,
 			last_modified_time=invoice and str(frappe.db.get_value("POS Invoice", invoice, "modified")),
 		)
@@ -128,6 +129,48 @@ class TestTableBills(FrappeTestCase):
 			self.assertEqual(frappe.db.get_value("POS Invoice", name, "docstatus"), 1)
 			self.assertAlmostEqual(flt(frappe.db.get_value("POS Invoice", name, "paid_amount")), flt(doc.rounded_total))
 			self.assertEqual(self.occupied(), 1 if i == 0 else 0)
+
+	def test_only_the_tables_waiter_adds_a_bill_and_unpaid_tables_stay_taken(self):
+		from ury.ury.api.ury_print import qz_print_update
+		from ury.ury.doctype.ury_order.ury_order import get_table_bills
+		from ury.ury_pos.api import getPosInvoice, searchPosInvoice
+
+		first, second = self.items
+		stale = frappe.get_all("POS Invoice", {"restaurant_table": self.table, "docstatus": 0}, pluck="name")
+		if stale:
+			self.skipTest(f"Table {self.table} already has unpaid bills: {stale}")
+		other = add_staff("waiter2", "URY Captain", self.restaurant)
+		bill1 = self.order(first)["name"]
+		# Printed but unpaid: the guests are still there.
+		self.as_user(self.waiter, qz_print_update, bill1)
+
+		# Another waiter can't take the table, with or without a new bill.
+		with self.assertRaises(Exception):
+			self.order(second, waiter=other)
+		with self.assertRaises(frappe.PermissionError):
+			self.order(second, waiter=other, new_bill=1)
+		self.assertFalse(self.as_user(other, get_table_bills, self.table)[0]["can_add_bill"])
+		self.assertTrue(self.as_user(self.waiter, get_table_bills, self.table)[0]["can_add_bill"])
+		self.assertEqual(
+			frappe.get_all("POS Invoice", {"restaurant_table": self.table, "docstatus": 0}, pluck="name"), [bill1]
+		)
+
+		# The waiter who took it can.
+		bill2 = self.order(second, new_bill=1)["name"]
+		self.assertNotEqual(bill1, bill2)
+
+		# Each waiter lists and finds only their own orders.
+		def listed(user):
+			names = set()
+			for status in ("Draft", "Unbilled"):
+				names |= {o["name"] for o in self.as_user(user, getPosInvoice, status, 100, 0)["data"]}
+			names |= {o["name"] for o in self.as_user(user, searchPosInvoice, self.table, "Unbilled")["data"]}
+			names |= {o["name"] for o in self.as_user(user, searchPosInvoice, self.table, "Draft")["data"]}
+			return names
+
+		self.assertTrue({bill1, bill2} <= listed(self.waiter))
+		self.assertFalse({bill1, bill2} & listed(other))
+		self.assertTrue({bill1, bill2} <= listed(self.cashier))
 
 	def cleanup(self):
 		frappe.set_user("Administrator")

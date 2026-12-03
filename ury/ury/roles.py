@@ -168,6 +168,18 @@ def is_cashier_only(user=None) -> bool:
 	return level(None, user) == CASHIER
 
 
+def sees_all_orders(user=None) -> bool:
+	"""Waiters see only their own orders; cashiers and above see everyone's."""
+	return level(None, user) >= CASHIER
+
+
+def can_add_table_bill(first_waiter, user=None) -> bool:
+	"""Another bill on an occupied table: only the waiter who took the table
+	(its first unpaid bill), or a manager or supervisor."""
+	user = user or frappe.session.user
+	return (first_waiter and user == first_waiter) or is_manager(user=user)
+
+
 def can_take_orders(user=None) -> bool:
 	"""The menu and new or changed orders: waiters, managers and admins, not cashiers."""
 	return not is_cashier_only(user)

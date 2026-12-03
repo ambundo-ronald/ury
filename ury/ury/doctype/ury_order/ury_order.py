@@ -931,6 +931,13 @@ def get_table_bills(table):
     if user_branch and table_doc.branch != user_branch:
         frappe.throw(_("Not permitted to view tables outside your active branch"), frappe.PermissionError)
 
+    from ury.ury import roles as ury_roles
+    from ury.ury.hooks.ury_pos_invoice import first_unpaid_bill
+
+    # Only the waiter who took the table (or a manager) starts another bill on it.
+    first = first_unpaid_bill(table)
+    can_add_bill = bool(ury_roles.can_add_table_bill(first.waiter if first else None)) if first else True
+
     bills = []
     for bill in _open_table_bills(table):
         invoice = frappe.get_doc("POS Invoice", bill.name)
@@ -945,6 +952,7 @@ def get_table_bills(table):
                 "invoice_printed": bill.invoice_printed,
                 "items": len(invoice.items),
                 "can_open": bool(flags["can_view"]),
+                "can_add_bill": can_add_bill,
             }
         )
     return bills
@@ -1781,6 +1789,9 @@ def sync_order(
 
     try:
         invoice.save()
+    except frappe.PermissionError:
+        # Already says what's wrong (e.g. someone else's table): pass it on as is.
+        raise
     except Exception as e:
         frappe.throw(pos_session.explain_error(e) or f"Error while updating order: {e}")
 

@@ -108,6 +108,8 @@ export interface TableBill {
   items: number;
   /** This user may open it (their own, or they may serve any table). */
   can_open: boolean;
+  /** This user may start another bill on the table (they took it, or they're a manager). */
+  can_add_bill?: boolean;
 }
 
 /** {table: unpaid bills} for the given tables. */

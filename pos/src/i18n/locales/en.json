@@ -367,6 +367,7 @@
     "bill_items": "{{count}} items",
     "bill_printed": "printed",
     "new_bill": "New bill on this table",
+    "taken_by": "This is {{waiter}}'s table. Only they, or a manager, can start a new bill here.",
     "bills_count": "{{count}} bills",
     "bill_item": "1 item"
   },
