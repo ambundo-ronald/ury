@@ -18,47 +18,28 @@ def get_dashboard_stats(branch=None):
 	if cached:
 		return cached
 
+	# Today's business day in the site's time zone (and the branch's report
+	# hours), the same window as the shift metrics and waiter sales: the
+	# database's own clock may be in another time zone.
+	start, end = _business_day_bounds(branch)
+	conditions = (
+		"b.`docstatus` = 1 AND b.`status` IN ('Consolidated', 'Paid') "
+		"AND TIMESTAMP(b.`posting_date`, b.`posting_time`) >= %(start)s "
+		"AND TIMESTAMP(b.`posting_date`, b.`posting_time`) < %(end)s"
+	)
+	params = {"start": start, "end": end}
 	if branch:
-		result = frappe.db.sql(
-			"""
-			SELECT
-				COUNT(b.`name`) AS total_invoices,
-				ROUND(SUM(b.`grand_total`), 2) AS grand_total
-			FROM `tabPOS Invoice` b
-			LEFT JOIN `tabURY Report Settings` rs ON (rs.`branch` = %(branch)s)
-			WHERE
-				b.`branch` = %(branch)s
-				AND b.`docstatus` = 1
-				AND b.`status` IN ("Consolidated", "Paid")
-				AND (
-					((rs.`hours` IS NULL OR rs.`hours` = 0) AND b.`posting_date` = curdate())
-					OR (rs.`hours` > 0 AND TIMESTAMP(b.`posting_date`, b.`posting_time`) <= TIMESTAMP(DATE_ADD(curdate(), INTERVAL 1 DAY), CONCAT(LPAD(rs.`hours`, 2, '0'), ':00:00')) AND TIMESTAMP(b.`posting_date`, b.`posting_time`) >= TIMESTAMP(curdate(), CONCAT(LPAD(rs.`hours`, 2, '0'), ':00:00')))
-					OR (rs.`branch` IS NULL AND b.`posting_date` = curdate())
-				)
-			""",
-			{"branch": branch},
-			as_dict=True,
-		)[0]
-	else:
-		result = frappe.db.sql(
-			"""
-			SELECT
-				COUNT(b.`name`) AS total_invoices,
-				ROUND(SUM(b.`grand_total`), 2) AS grand_total
-			FROM `tabPOS Invoice` b
-			LEFT JOIN `tabURY Report Settings` rs ON (rs.`branch` IS NULL)
-			WHERE
-				b.`docstatus` = 1
-				AND b.`status` IN ("Consolidated", "Paid")
-				AND (
-					((rs.`hours` IS NULL OR rs.`hours` = 0) AND b.`posting_date` = curdate())
-					OR (rs.`hours` > 0 AND TIMESTAMP(b.`posting_date`, b.`posting_time`) <= TIMESTAMP(DATE_ADD(curdate(), INTERVAL 1 DAY), CONCAT(LPAD(rs.`hours`, 2, '0'), ':00:00')) AND TIMESTAMP(b.`posting_date`, b.`posting_time`) >= TIMESTAMP(curdate(), CONCAT(LPAD(rs.`hours`, 2, '0'), ':00:00')))
-					OR (rs.`branch` IS NULL AND b.`posting_date` = curdate())
-				)
-			""",
-			{},
-			as_dict=True,
-		)[0]
+		conditions += " AND b.`branch` = %(branch)s"
+		params["branch"] = branch
+	result = frappe.db.sql(
+		f"""
+		SELECT COUNT(b.`name`) AS total_invoices, ROUND(SUM(b.`grand_total`), 2) AS grand_total
+		FROM `tabPOS Invoice` b
+		WHERE {conditions}
+		""",
+		params,
+		as_dict=True,
+	)[0]
 
 	grand_total = result.grand_total or 0
 	total_invoices = result.total_invoices or 0
