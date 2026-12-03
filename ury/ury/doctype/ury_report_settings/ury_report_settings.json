@@ -23,7 +23,11 @@
   "employee_costs_section",
   "employee_costs",
   "section_break_4c2bz",
-  "depreciation"
+  "depreciation",
+  "daily_email_report_tab",
+  "daily_report_enabled",
+  "daily_report_recipients",
+  "daily_report_last_sent"
  ],
  "fields": [
   {
@@ -139,11 +143,39 @@
    "fieldtype": "Table",
    "label": "Monthly Fixed Expenses",
    "options": "URY Fixed Expenses"
+  },
+  {
+   "fieldname": "daily_email_report_tab",
+   "fieldtype": "Tab Break",
+   "label": "Daily Email Report"
+  },
+  {
+   "default": "0",
+   "description": "After midnight, email a PDF of the day: sales per waiter, the day's total, money received per mode of payment, each cashier session's collections, unpaid orders per waiter and purchases.",
+   "fieldname": "daily_report_enabled",
+   "fieldtype": "Check",
+   "label": "Email the Day Report"
+  },
+  {
+   "depends_on": "daily_report_enabled",
+   "description": "One email address per line (or separated by commas).",
+   "fieldname": "daily_report_recipients",
+   "fieldtype": "Small Text",
+   "label": "Send To",
+   "mandatory_depends_on": "daily_report_enabled"
+  },
+  {
+   "depends_on": "daily_report_enabled",
+   "fieldname": "daily_report_last_sent",
+   "fieldtype": "Date",
+   "label": "Last Report Sent For",
+   "no_copy": 1,
+   "read_only": 1
   }
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-10-05 12:00:00.000000",
+ "modified": "2026-12-03 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "URY",
  "name": "URY Report Settings",

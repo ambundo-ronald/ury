@@ -49,10 +49,17 @@ const TableBillsDialog = ({ table, bills, onOpenChange, onChoose }: TableBillsDi
             <span className="font-semibold text-blue-600">{formatCurrency(bill.total)}</span>
           </button>
         ))}
-        <Button className="w-full" onClick={() => onChoose(null)}>
-          <Plus className="h-4 w-4 me-2" />
-          {t('tables.new_bill')}
-        </Button>
+        {bills.every((bill) => bill.can_add_bill !== false) ? (
+          <Button className="w-full" onClick={() => onChoose(null)}>
+            <Plus className="h-4 w-4 me-2" />
+            {t('tables.new_bill')}
+          </Button>
+        ) : (
+          // Someone else's table: only the waiter who took it (or a manager) adds a bill.
+          <p className="rounded-lg bg-gray-50 px-4 py-3 text-sm text-gray-600">
+            {t('tables.taken_by', { waiter: bills[0]?.waiter_name || bills[0]?.waiter || '' })}
+          </p>
+        )}
       </div>
     </DialogContent>
   </Dialog>

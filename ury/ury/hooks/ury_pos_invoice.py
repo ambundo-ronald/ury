@@ -238,23 +238,53 @@ def restrict_existing_order(doc, event):
                 )
             )
 
-    # A second group at the same table, paying apart: asked for on purpose
-    # ("New bill on this table", see ury_order.sync_order new_bill).
-    if doc.flags.get("ury_new_table_bill"):
+    # A table with an unpaid bill, printed or not, is taken until it's paid.
+    first = first_unpaid_bill(doc.restaurant_table)
+    if not first:
         return
 
-    invoice_exist = frappe.db.exists(
-        "POS Invoice",
-        {
-            "restaurant_table": doc.restaurant_table,
-            "docstatus": 0,
-            "invoice_printed": 0,
-        },
+    from ury.ury import roles
+
+    waiter_name = (
+        frappe.get_cached_value("User", first.waiter, "full_name") or first.waiter if first.waiter else None
     )
-    if invoice_exist:
+    # A second group at the same table, paying apart ("New bill on this
+    # table", see ury_order.sync_order new_bill): only the waiter who took
+    # the table, or a manager.
+    if doc.flags.get("ury_new_table_bill"):
+        if roles.can_add_table_bill(first.waiter):
+            return
         frappe.throw(
-            ("Table {0} has an existing invoice").format(doc.restaurant_table)
+            frappe._("Table {0} is {1}'s table. Only they, or a manager, can start a new bill on it.").format(
+                doc.restaurant_table, waiter_name or frappe._("another waiter")
+            ),
+            frappe.PermissionError,
         )
+
+    frappe.throw(
+        frappe._("Table {0} has an unpaid bill ({1}{2}). Open that bill, or pick another table.").format(
+            doc.restaurant_table, first.name, f", {waiter_name}" if waiter_name else ""
+        )
+    )
+
+
+def first_unpaid_bill(table):
+    """The oldest unpaid bill on a table (its own, or one it's merged into):
+    whoever took it is the table's waiter."""
+    rows = frappe.get_all(
+        "POS Invoice",
+        filters={"docstatus": 0},
+        or_filters={"restaurant_table": table, "custom_merged_tables": ["like", f"%{table}%"]},
+        fields=["name", "waiter", "restaurant_table", "custom_merged_tables"],
+        order_by="creation asc",
+        limit_page_length=0,
+    )
+    for row in rows:
+        merged = [t.strip() for t in (row.custom_merged_tables or "").split(",")]
+        # "like %T1%" also matches T10: keep only this table.
+        if row.restaurant_table == table or table in merged:
+            return row
+    return None
 
 
 def validate_table_reservation_lock(doc, method):

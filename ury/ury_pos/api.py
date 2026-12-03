@@ -538,9 +538,18 @@ def getInvoiceForCashier(status, cashier, limit, limit_start):
 
 
 
+def _own_orders_only():
+    """The user whose orders a waiter may list, or None for cashiers and above."""
+    from ury.ury import roles as ury_roles
+
+    return None if ury_roles.sees_all_orders() else frappe.session.user
+
+
 @frappe.whitelist()
 def getPosInvoice(status, limit, limit_start):
     branch = getBranch()
+    # Waiters see only their own orders; cashiers and above see everyone's.
+    own = _own_orders_only()
     updatedlist = []
     limit = int(limit)+1
     limit_start = int(limit_start)
@@ -556,12 +565,12 @@ def getPosInvoice(status, limit, limit_start):
                 custom_merged_pos_invoice, custom_merged_total,
                 additional_discount_percentage, discount_amount
             FROM `tabPOS Invoice` 
-            WHERE branch = %s AND status = %s 
+            WHERE branch = %s AND status = %s AND (%s IS NULL OR waiter = %s) 
             AND invoice_printed = 0
             ORDER BY modified desc
             LIMIT %s OFFSET %s
             """,
-            (branch, status, limit,limit_start),
+            (branch, status, own, own, limit,limit_start),
             as_dict=True,
         )
         updatedlist.extend(invoices)
@@ -579,12 +588,12 @@ def getPosInvoice(status, limit, limit_start):
                 custom_merged_pos_invoice, custom_merged_total,
                 additional_discount_percentage, discount_amount
             FROM `tabPOS Invoice` 
-            WHERE branch = %s AND status = %s 
+            WHERE branch = %s AND status = %s AND (%s IS NULL OR waiter = %s) 
             AND invoice_printed = 1
             ORDER BY modified desc
             LIMIT %s OFFSET %s
             """,
-            (branch, docstatus, limit, limit_start),
+            (branch, docstatus, own, own, limit, limit_start),
             as_dict=True,
         )
         updatedlist.extend(invoices)
@@ -600,11 +609,11 @@ def getPosInvoice(status, limit, limit_start):
                 discount_amount, custom_split_group, custom_split_from,
                 custom_merged_pos_invoice, custom_merged_total
             FROM `tabPOS Invoice` 
-            WHERE branch = %s AND status = %s 
+            WHERE branch = %s AND status = %s AND (%s IS NULL OR waiter = %s) 
             ORDER BY modified desc
             LIMIT %s OFFSET %s
             """,
-            (branch, docstatus, limit, limit_start),
+            (branch, docstatus, own, own, limit, limit_start),
             as_dict=True,
         )
         updatedlist.extend(invoices)    
@@ -620,11 +629,11 @@ def getPosInvoice(status, limit, limit_start):
                 discount_amount, custom_split_group, custom_split_from,
                 custom_merged_pos_invoice, custom_merged_total
             FROM `tabPOS Invoice` 
-            WHERE branch = %s AND status = %s 
+            WHERE branch = %s AND status = %s AND (%s IS NULL OR waiter = %s) 
             ORDER BY modified desc
             LIMIT %s OFFSET %s
             """,
-            (branch, status, limit, limit_start),
+            (branch, status, own, own, limit, limit_start),
             as_dict=True,
         )
 
@@ -655,6 +664,11 @@ def searchPosInvoice(query,status):
             
     if branch:
         filters["branch"] = branch
+
+    # Waiters find only their own orders.
+    own = _own_orders_only()
+    if own:
+        filters["waiter"] = own
 
     # Add additional conditions for Unbilled status
     if status == "Unbilled":
@@ -1758,15 +1772,8 @@ def merge_bills(primary_invoice, secondary_invoice):
         if secondary_doc.name in group:
             frappe.throw("These bills are already merged.")
 
-        # Halves of one split order: merging them back only undoes the split
-        # and confuses the bills. Pay them separately instead.
-        split_groups = {
-            frappe.db.get_value("POS Invoice", name, "custom_split_group") for name in group
-        } - {None, ""}
-        if any(
-            frappe.db.get_value("POS Invoice", name, "custom_split_group") in split_groups for name in joining
-        ):
-            frappe.throw("These bills were split from the same order. Pay them separately.")
+        # Parts of one split order may be merged too (the guests decide to pay
+        # together after all): each keeps its items, and they're paid as one.
 
         merge_group = (
             primary_doc.get("custom_merge_group")
