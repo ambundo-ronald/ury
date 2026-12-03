@@ -3,6 +3,7 @@ from contextlib import contextmanager
 from datetime import datetime
 from frappe.utils import flt, now_datetime, get_time, now, get_datetime
 from ury.ury.doctype.ury_order.ury_order import release_merge_cluster_tables
+from ury.ury.printing import copies
 
 
 def before_insert(doc, method):
@@ -16,6 +17,7 @@ def validate(doc, method):
     validate_customer(doc, method)
     validate_price_list(doc, method)
     validate_table_reservation_lock(doc, method)
+    copies.reset_if_changed(doc)
 
 
 def before_submit(doc, method):
@@ -343,6 +345,7 @@ def on_update(doc, method):
 
 
 def on_submit(doc, method):
+    copies.reset_on_payment(doc)
     sync_merged_invoice(doc)
     release_merged_tables(doc)
 

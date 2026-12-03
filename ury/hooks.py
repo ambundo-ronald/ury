@@ -453,6 +453,7 @@ fixtures = [
                     "POS Invoice-custom_waiter_credits",
                     "POS Profile-custom_hide_order_tabs",
                     "POS Invoice-custom_table_bill_no",
+                    "POS Invoice-custom_print_count",
                     "Printer Settings-kot_print_format_",
                     "Printer Settings-kot",
                     "POS Profile-kot_naming_series",

@@ -45,6 +45,10 @@ function getOrderTableLabel(
   return order.table_bill_no ? `${label} · ${t('tables.bill_n', { n: order.table_bill_no })}` : label;
 }
 
+function isPaidOrder(order: { status: string; docstatus?: number }) {
+  return order.docstatus === 1 || ['Paid', 'Recently Paid', 'Consolidated'].includes(order.status);
+}
+
 function isOrderEditable(status: string) {
   return status === 'Draft' || status === 'Unbilled' || status === 'Recently Paid';
 }
@@ -810,8 +814,8 @@ export default function Orders() {
             {/* Sticky Bottom Section - Single Row: Print | Payment | Total */}
             <div className="border-t border-gray-200 p-6 bg-gray-50 sticky bottom-0 start-0 end-0 z-10">
               <div className="flex items-center gap-3 w-full">
-                {/* Print Icon Button: not for cashiers, the waiter prints the bill */}
-                {canPrintBills(posStore.posProfile) && (
+                {/* Print: the waiter prints the bill; a cashier prints only paid receipts */}
+                {(canPrintBills(posStore.posProfile) || isPaidOrder(selectedOrder)) && (
                   <Button
                     variant="outline"
                     size="icon"
