@@ -2,6 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.tsx'
+import AppErrorBoundary from './components/AppErrorBoundary'
 import { initI18n } from './i18n'
 import { initPrinting } from '@ury/core'
 import { applyTheme } from './lib/theme'
@@ -11,12 +12,26 @@ applyTheme()
 
 initPrinting({ signKey: '' })
 
-initI18n().then(() => {
-  createRoot(document.getElementById('root')!).render(
-    <StrictMode>
-      <App />
-    </StrictMode>,
-  )
+// A file from the previous build that's gone after a deploy: load the new one.
+window.addEventListener('vite:preloadError', () => {
+  const key = 'ury-pos-reloaded-after-deploy'
+  if (!sessionStorage.getItem(key)) {
+    sessionStorage.setItem(key, '1')
+    window.location.reload()
+  }
 })
 
-  
+const render = () =>
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <AppErrorBoundary>
+        <App />
+      </AppErrorBoundary>
+    </StrictMode>,
+  )
+
+// If the language file fails to load, still draw the POS (keys fall back)
+// rather than leave a white screen.
+initI18n()
+  .catch((error) => console.error('Failed to load translations', error))
+  .finally(render)
