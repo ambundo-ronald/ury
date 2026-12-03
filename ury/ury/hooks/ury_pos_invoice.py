@@ -370,12 +370,7 @@ def release_merged_tables(doc):
         if not invoice.restaurant_table:
             continue
 
-        frappe.db.set_value(
-            "URY Table",
-            invoice.restaurant_table,
-            {
-                "occupied": 0,
-                "latest_invoice_time": None,
-            },
-            update_modified=False,
-        )
+        # Freed once no unpaid bill is left on it (several bills on one table).
+        from ury.ury.doctype.ury_order.ury_order import _free_tables_if_no_open_invoices
+
+        _free_tables_if_no_open_invoices(invoice.restaurant_table, invoice.get("custom_merged_tables"))

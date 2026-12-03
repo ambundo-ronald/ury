@@ -77,12 +77,10 @@ class TestTableBills(FrappeTestCase):
 		from ury.ury_pos.api import _add_staff_names
 
 		first, second = self.items
-		# Older test bills left unprinted on this table would keep it occupied.
-		stale = frappe.get_all(
-			"POS Invoice", {"restaurant_table": self.table, "docstatus": 0, "invoice_printed": 0}, pluck="name"
-		)
+		# Older unpaid bills on this table would keep it occupied.
+		stale = frappe.get_all("POS Invoice", {"restaurant_table": self.table, "docstatus": 0}, pluck="name")
 		if stale:
-			self.skipTest(f"Table {self.table} already has unprinted bills: {stale}")
+			self.skipTest(f"Table {self.table} already has unpaid bills: {stale}")
 		bill1 = self.order(first)["name"]
 
 		# Without asking for a new bill, the occupied table is refused as before.
@@ -114,14 +112,13 @@ class TestTableBills(FrappeTestCase):
 		rows = _add_staff_names([{"name": n, "restaurant_table": self.table} for n in (bill1, bill2)])
 		self.assertEqual([r.get("table_bill_no") for r in rows], [no1, no2])
 
-		# Printing the first bill keeps the table occupied for the other group.
+		# Printing bills doesn't free the table: the guests are still there.
 		self.assertEqual(self.as_user(self.waiter, qz_print_update, bill1)["status"], "Success")
-		self.assertEqual(self.occupied(), 1)
 		self.assertEqual(self.as_user(self.waiter, qz_print_update, bill2)["status"], "Success")
-		self.assertEqual(self.occupied(), 0)
+		self.assertEqual(self.occupied(), 1)
 
-		# Each group pays its own bill.
-		for name in (bill1, bill2):
+		# Each group pays its own bill; the table is free once both are paid.
+		for i, name in enumerate((bill1, bill2)):
 			doc = frappe.get_doc("POS Invoice", name)
 			self.as_user(
 				self.cashier, make_invoice, customer=doc.customer,
@@ -130,6 +127,7 @@ class TestTableBills(FrappeTestCase):
 			)
 			self.assertEqual(frappe.db.get_value("POS Invoice", name, "docstatus"), 1)
 			self.assertAlmostEqual(flt(frappe.db.get_value("POS Invoice", name, "paid_amount")), flt(doc.rounded_total))
+			self.assertEqual(self.occupied(), 1 if i == 0 else 0)
 
 	def cleanup(self):
 		frappe.set_user("Administrator")
