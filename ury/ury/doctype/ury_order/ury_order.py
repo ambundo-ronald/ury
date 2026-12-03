@@ -445,9 +445,10 @@ def _has_open_pos_invoices_for_cluster(tables):
             ],
         )
 
-        for inv in invoices:
-            if inv.invoice_printed == 0:
-                return True
+        # Any unpaid bill keeps the table occupied, printed or not: guests
+        # still at the table until the cashier settles it.
+        if invoices:
+            return True
 
 
         merged = frappe.get_all(
