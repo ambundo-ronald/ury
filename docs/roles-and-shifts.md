@@ -68,6 +68,20 @@ When one customer pays for several orders, open one of them in Orders, go to **�
 - **Payment:** paying any one of them takes the combined total and settles them all together, each at its own amount. Change comes off the cash.
 - **Cancelling one** takes it out of the merge; the others stay merged.
 
+## Several bills on one table
+
+When a restaurant is full, strangers may share a table but pay apart. Each group gets its own bill.
+- **Choosing a bill:** tapping a table that already has an unpaid bill asks *"which bill?"*. Pick the group's bill, or **New bill on this table** for another group. Bills taken by another waiter are greyed out, unless shared tables are allowed.
+- **Kept apart:** each bill has its own items, kitchen and bar tickets, bill print and payment.
+- **Labels:** the table card shows **"2 bills"**. Orders shows **"T5 · Bill 1"** and **"T5 · Bill 2"**.
+- **Freeing the table:** printing one group's bill keeps the table occupied while another group's bill is still open.
+
+## Order tabs
+
+The tabs above the cart hold several unfinished orders on one screen. Each tab stays on that screen until it is saved.
+
+**POS Profile > "Hide Order Tabs"** keeps one order at a time on each screen. Opening an order from Orders then replaces the cart, after asking if it holds unsaved items.
+
 ## Manager approval
 
 A cashier can **cancel an order**, and anyone below manager can **reduce or

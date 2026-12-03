@@ -252,7 +252,8 @@
       "previous": "Précédent",
       "next": "Suivant",
       "page": "Page {{number}}"
-    }
+    },
+    "replace_cart": "Ouvrir cette commande ? La commande non enregistrée du panier sera abandonnée."
   },
   "tables": {
     "layout_view": "Vue de mise en page",
@@ -332,7 +333,15 @@
     "no_destination_tables": "Aucune table libre disponible dans cet établissement",
     "transfer_not_for_merged": "Le transfert de table n'est pas autorisé pour les tables fusionnées. Séparez d'abord les tables.",
     "order_already_billed": "Cette commande a déjà été facturée",
-    "no_captains_found": "Aucun capitaine trouvé"
+    "no_captains_found": "Aucun capitaine trouvé",
+    "bill_n": "Addition {{n}}",
+    "bills_title": "Table {{table}} : quelle addition ?",
+    "bills_description": "Les clients qui partagent cette table mais paient séparément ont chacun leur addition.",
+    "bill_items": "{{count}} articles",
+    "bill_printed": "imprimée",
+    "new_bill": "Nouvelle addition sur cette table",
+    "bills_count": "{{count}} additions",
+    "bill_item": "1 article"
   },
   "bill_split": {
     "split_bill": "Diviser l'addition",

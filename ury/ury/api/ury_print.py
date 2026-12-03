@@ -192,12 +192,19 @@ def qz_print_update(invoice):
                     "POS Invoice", invoice, "invoice_printed", 1, update_modified=False
                 )
 
-                release_merge_cluster_tables(table)
+                # Another group still eating at this table (a second bill not
+                # printed yet): the table stays occupied.
+                other_open = frappe.db.exists(
+                    "POS Invoice",
+                    {"restaurant_table": table, "docstatus": 0, "invoice_printed": 0, "name": ["!=", invoice]},
+                )
+                if not other_open:
+                    release_merge_cluster_tables(table)
                 # Validate both updates
                 new_invoice_printed = frappe.db.get_value("POS Invoice", invoice, "invoice_printed")
                 new_table_status = frappe.db.get_value("URY Table", table, "occupied")
-                
-                if new_invoice_printed != 1 or new_table_status != 0:
+
+                if new_invoice_printed != 1 or (not other_open and new_table_status != 0):
                     return {"status": "Failure"}
         
         # Merged bills print as one bill: the others are printed too.

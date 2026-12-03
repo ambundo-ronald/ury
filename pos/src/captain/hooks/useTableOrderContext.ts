@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { usePOSStore, OrderItem } from '../../store/pos-store';
+import { NEW_TABLE_BILL, usePOSStore, OrderItem } from '../../store/pos-store';
 import {
   getTableOrderContext,
   TableOrderContext,
@@ -68,7 +68,8 @@ export interface UseTableOrderContextResult {
  * cart model unchanged. See CaptainOrder.tsx's report notes for why this
  * was kept local instead of adding baseline/working state to the store.
  */
-export const useTableOrderContext = (table: string | undefined): UseTableOrderContextResult => {
+/** `bill`: one of several bills on the table, or 'new' for another bill on it. */
+export const useTableOrderContext = (table: string | undefined, bill?: string | null): UseTableOrderContextResult => {
   const [context, setContext] = useState<TableOrderContext | null>(null);
   const [isContextLoading, setIsContextLoading] = useState(true);
   const [contextError, setContextError] = useState<string | null>(null);
@@ -87,7 +88,7 @@ export const useTableOrderContext = (table: string | undefined): UseTableOrderCo
     try {
       setIsContextLoading(true);
       setContextError(null);
-      const result = await getTableOrderContext(table);
+      const result = await getTableOrderContext(table, bill);
       setContext(result);
     } catch (err) {
       setContextError((err as Error).message || 'Failed to load table order context.');
@@ -95,7 +96,7 @@ export const useTableOrderContext = (table: string | undefined): UseTableOrderCo
     } finally {
       setIsContextLoading(false);
     }
-  }, [table]);
+  }, [table, bill]);
 
   // Fetch the permission context whenever the table changes, and wire the
   // table into pos-store (loadTableOrder + menu fetch) only once we know
@@ -111,12 +112,12 @@ export const useTableOrderContext = (table: string | undefined): UseTableOrderCo
       setIsContextLoading(true);
       setContextError(null);
       try {
-        const result = await getTableOrderContext(table);
+        const result = await getTableOrderContext(table, bill);
         if (cancelled) return;
         setContext(result);
         if (result.permissions.view) {
           const room = result.table?.restaurant_room ?? null;
-          setSelectedTable(table, room);
+          setSelectedTable(table, room, false, bill === 'new' ? NEW_TABLE_BILL : bill ?? null);
         }
       } catch (err) {
         if (cancelled) return;
@@ -132,7 +133,7 @@ export const useTableOrderContext = (table: string | undefined): UseTableOrderCo
       clearTableOrder();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [table]);
+  }, [table, bill]);
 
   // Capture the baseline snapshot on the falling edge of orderLoading, i.e.
   // right after loadTableOrder() (triggered by setSelectedTable above)

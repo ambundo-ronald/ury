@@ -8,6 +8,8 @@ export interface POSInvoice {
   name: string;
   /** Display name of the waiter (from the server). */
   waiter_name?: string;
+  /** Bill number on its table when the table has more than one unpaid bill. */
+  table_bill_no?: number;
   invoice_printed: number;
   grand_total: number;
   restaurant_table: string | null;

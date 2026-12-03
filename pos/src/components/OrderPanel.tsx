@@ -124,6 +124,8 @@ const OrderPanel = () => {
         last_invoice: isUpdatingOrder ? orderId : null,
         last_modified_time: isUpdatingOrder ? (lastModifiedTime || undefined) : undefined,
         invoice: isUpdatingOrder ? orderId : null,
+        // Another bill on an occupied table (guests sharing it but paying apart).
+        new_bill: !isUpdatingOrder && usePOSStore.getState().newTableBill ? (1 as const) : undefined,
         waiter: user.name,
         comments: orderComment || undefined
       };
@@ -202,7 +204,7 @@ const OrderPanel = () => {
   return (
     <div className="w-96 bg-white border-s border-gray-200 flex flex-col h-[calc(100vh-4rem)] fixed end-0 z-10">
       <div className="p-4 border-b border-gray-200 flex-shrink-0">
-        <OrderTabs disabled={isInteractionDisabled} />
+        {!posProfile?.custom_hide_order_tabs && <OrderTabs disabled={isInteractionDisabled} />}
         <OrderTypeSelect disabled={isInteractionDisabled} />
         <div className="mt-3"><CustomerSelect disabled={isInteractionDisabled} /></div>
         <div className="mt-3 flex items-center justify-between">

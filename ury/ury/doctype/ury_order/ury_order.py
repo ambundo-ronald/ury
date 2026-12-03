@@ -5,7 +5,7 @@ import json
 import frappe
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils import flt
+from frappe.utils import cint, flt
 from erpnext.controllers.queries import item_query
 from ury.ury import approvals, pos_session, roles, waiter_credit
 from ury.ury_pos.api import getBranch, getBranchRoom, getRoom, posOpening
@@ -642,6 +642,8 @@ def split_bill(source_invoice, items_to_move, customer=None):
     split_group = source.get("custom_split_group") or frappe.generate_hash(length=10)
     source.custom_split_group = split_group
 
+    if source.restaurant_table:
+        new_invoice.custom_table_bill_no = next_table_bill_no(source.restaurant_table)
     new_invoice.custom_split_from = source.name
     new_invoice.custom_split_group = split_group
     # The new bill is part of a bill already shown to the guest: if that was
@@ -714,7 +716,7 @@ def split_bill(source_invoice, items_to_move, customer=None):
 
 
 
-def _resolve_or_create_pos_invoice(table, invoiceNo, order_type, is_payment, check_permission=True, override_branch=None):
+def _resolve_or_create_pos_invoice(table, invoiceNo, order_type, is_payment, check_permission=True, override_branch=None, new_bill=False):
     """Find an existing draft POS Invoice or build a new (unsaved) one.
 
     Contains the same lookup/creation logic that used to live inline in
@@ -763,7 +765,14 @@ def _resolve_or_create_pos_invoice(table, invoiceNo, order_type, is_payment, che
             "custom_merged_tables": ["like", f"%{table}%"]
         }
 
-        invoices = frappe.get_all("POS Invoice", filters=filters, or_filters=or_filters, limit=1)
+        # A new bill on an occupied table (guests sharing it but paying
+        # apart): don't pick up the bill already there.
+        if new_bill and not invoiceNo:
+            invoices = []
+        else:
+            invoices = frappe.get_all(
+                "POS Invoice", filters=filters, or_filters=or_filters, limit=1, order_by="creation asc"
+            )
         invoice_name = invoices[0].name if invoices else None
         branch, menu_name, restaurant = get_restaurant_and_menu_name(table)
 
@@ -873,14 +882,71 @@ def _resolve_or_create_pos_invoice(table, invoiceNo, order_type, is_payment, che
 
 
 @frappe.whitelist()
-def get_order_invoice(table=None, invoiceNo=None, order_type=None, is_payment=None):
-    """returns the active invoice linked to the given table"""
+def get_order_invoice(table=None, invoiceNo=None, order_type=None, is_payment=None, new_bill=None):
+    """returns the active invoice linked to the given table (or `invoiceNo`,
+    one of several bills on it; `new_bill` starts another bill on it)"""
 
     # check_permission defaults to True: read-permission and branch-match
     # checks run inside the helper, immediately after an existing invoice is
     # loaded — the same point they ran at before this function was split.
-    invoice, invoice_name = _resolve_or_create_pos_invoice(table, invoiceNo, order_type, is_payment)
+    invoice, invoice_name = _resolve_or_create_pos_invoice(
+        table, invoiceNo, order_type, is_payment, new_bill=bool(cint(new_bill))
+    )
     return invoice
+
+
+def _open_table_bills(table, exclude=None):
+    """Unpaid bills on a table (its own, not ones merged in), oldest first."""
+    filters = {"docstatus": 0, "restaurant_table": table}
+    if exclude:
+        filters["name"] = ["!=", exclude]
+    return frappe.get_all(
+        "POS Invoice",
+        filters=filters,
+        fields=["name", "custom_table_bill_no", "waiter", "rounded_total", "grand_total", "invoice_printed", "creation"],
+        order_by="creation asc",
+        limit_page_length=0,
+    )
+
+
+def next_table_bill_no(table):
+    """Bill number for a new bill on a table: 1 when it is the only one."""
+    bills = _open_table_bills(table)
+    if not bills:
+        return 1
+    return max(cint(b.custom_table_bill_no) or 1 for b in bills) + 1
+
+
+@frappe.whitelist()
+def get_table_bills(table):
+    """The unpaid bills on a table, for "which bill, or a new one?"."""
+    table_doc = frappe.get_doc("URY Table", table)
+    if not frappe.has_permission("URY Table", "read", doc=table_doc):
+        frappe.throw(_("Not permitted to view this table"), frappe.PermissionError)
+    try:
+        user_branch = getBranch()
+    except frappe.ValidationError:
+        user_branch = None
+    if user_branch and table_doc.branch != user_branch:
+        frappe.throw(_("Not permitted to view tables outside your active branch"), frappe.PermissionError)
+
+    bills = []
+    for bill in _open_table_bills(table):
+        invoice = frappe.get_doc("POS Invoice", bill.name)
+        flags = _order_ownership_flags(invoice)
+        bills.append(
+            {
+                "name": bill.name,
+                "bill_no": cint(bill.custom_table_bill_no) or 1,
+                "waiter": bill.waiter,
+                "waiter_name": frappe.get_cached_value("User", bill.waiter, "full_name") if bill.waiter else None,
+                "total": bill.rounded_total or bill.grand_total,
+                "invoice_printed": bill.invoice_printed,
+                "items": len(invoice.items),
+                "can_open": bool(flags["can_view"]),
+            }
+        )
+    return bills
 
 
 def price_items_for_invoice(items, price_list, pos_profile, branch, menu):
@@ -1051,7 +1117,7 @@ def _has_eligible_captain_transfer_target(branch, room, exclude_user):
 
 
 @frappe.whitelist()
-def get_table_order_context(table):
+def get_table_order_context(table, invoice=None, new_bill=None):
     """Return table + active order + assignment + a computed permission map for `table`.
 
     This is the server-authoritative replacement for the ownership check V1
@@ -1104,15 +1170,31 @@ def get_table_order_context(table):
 
     # Resolve the active order the same way get_order_invoice does: a draft,
     # not-yet-printed POS Invoice on this table or a table merged into it.
-    invoices = frappe.get_all(
-        "POS Invoice",
-        filters={"docstatus": 0, "invoice_printed": 0},
-        or_filters={
-            "restaurant_table": table,
-            "custom_merged_tables": ["like", f"%{table}%"],
-        },
-        limit=1,
-    )
+    if cint(new_bill):
+        # A new bill on this table: no order yet.
+        invoices = []
+    elif invoice:
+        # One of several bills on this table.
+        invoices = frappe.get_all(
+            "POS Invoice",
+            filters={"docstatus": 0, "name": invoice},
+            or_filters={
+                "restaurant_table": table,
+                "custom_merged_tables": ["like", f"%{table}%"],
+            },
+            limit=1,
+        )
+    else:
+        invoices = frappe.get_all(
+            "POS Invoice",
+            filters={"docstatus": 0, "invoice_printed": 0},
+            or_filters={
+                "restaurant_table": table,
+                "custom_merged_tables": ["like", f"%{table}%"],
+            },
+            limit=1,
+            order_by="creation asc",
+        )
     invoice_name = invoices[0].name if invoices else None
 
     order = None
@@ -1388,6 +1470,7 @@ def sync_order(
     merged_tables=None,
     approval_pin=None,
     approval_reason=None,
+    new_bill=None,
 ):
     # Cashiers settle bills; taking or changing orders is for waiters and managers.
     roles.require_order_taking()
@@ -1400,7 +1483,7 @@ def sync_order(
     # An order whose bill was printed can still take more items until it is
     # paid (the guest asks for a soda): see "bill out of date" below.
 
-    invoice = get_order_invoice(table, invoice,order_type)
+    invoice = get_order_invoice(table, invoice, order_type, new_bill=None if invoice else new_bill)
 
     if invoice.name and not frappe.has_permission("POS Invoice", "write", doc=invoice):
         frappe.throw(_("Not permitted to modify this order"), frappe.PermissionError)
@@ -1596,6 +1679,11 @@ def sync_order(
     invoice.custom_restaurant_room =room
     if not invoice.restaurant_table:
         invoice.restaurant_table = table
+    # Several bills on one table (guests sharing it but paying apart): number them.
+    if not invoice.name and invoice.restaurant_table:
+        invoice.custom_table_bill_no = next_table_bill_no(invoice.restaurant_table)
+        if cint(new_bill):
+            invoice.flags.ury_new_table_bill = True
 
     if invoice.restaurant_table:
         _reconcile_invoice_merged_tables(invoice)
