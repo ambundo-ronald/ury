@@ -1,3 +1,4 @@
+from datetime import datetime
 import frappe
 from frappe.tests.utils import FrappeTestCase
 from unittest.mock import patch, MagicMock
@@ -24,10 +25,14 @@ class TestGetDashboardStats(FrappeTestCase):
         self.assertEqual(result, cached_data)
         mock_cache_instance.get_value.assert_called_once_with("ury_dashboard_stats:URY Branch")
 
+    @patch(
+        "ury.ury.api.ury_dashboard._business_day_bounds",
+        return_value=(datetime(2026, 12, 3), datetime(2026, 12, 4)),
+    )
     @patch("ury.ury.api.ury_dashboard.frappe.db.count")
     @patch("ury.ury.api.ury_dashboard.frappe.db.sql")
     @patch("ury.ury.api.ury_dashboard.frappe.cache")
-    def test_cache_miss_with_branch(self, mock_cache_obj, mock_sql, mock_count):
+    def test_cache_miss_with_branch(self, mock_cache_obj, mock_sql, mock_count, _bounds):
         mock_cache_instance = MagicMock()
         mock_cache_obj.return_value = mock_cache_instance
         mock_cache_instance.get_value.return_value = None
@@ -44,10 +49,14 @@ class TestGetDashboardStats(FrappeTestCase):
         self.assertEqual(result["total_tables"], 10)
         mock_cache_instance.set_value.assert_called_once()
 
+    @patch(
+        "ury.ury.api.ury_dashboard._business_day_bounds",
+        return_value=(datetime(2026, 12, 3), datetime(2026, 12, 4)),
+    )
     @patch("ury.ury.api.ury_dashboard.frappe.db.count")
     @patch("ury.ury.api.ury_dashboard.frappe.db.sql")
     @patch("ury.ury.api.ury_dashboard.frappe.cache")
-    def test_cache_miss_zero_invoices_no_division_error(self, mock_cache_obj, mock_sql, mock_count):
+    def test_cache_miss_zero_invoices_no_division_error(self, mock_cache_obj, mock_sql, mock_count, _bounds):
         mock_cache_instance = MagicMock()
         mock_cache_obj.return_value = mock_cache_instance
         mock_cache_instance.get_value.return_value = None

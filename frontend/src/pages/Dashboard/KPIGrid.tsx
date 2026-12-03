@@ -109,8 +109,8 @@ export const KPIGrid: React.FC<KPIGridProps> = ({ summary, loading }) => {
         />
 
         <KPICard
-          title="Pending Kitchen Orders"
-          value={`${pendingOrders} KOTs`}
+          title="Open Orders (unpaid)"
+          value={`${pendingOrders}`}
           loading={loading}
         />
       </div>
