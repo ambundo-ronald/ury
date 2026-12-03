@@ -1772,15 +1772,8 @@ def merge_bills(primary_invoice, secondary_invoice):
         if secondary_doc.name in group:
             frappe.throw("These bills are already merged.")
 
-        # Halves of one split order: merging them back only undoes the split
-        # and confuses the bills. Pay them separately instead.
-        split_groups = {
-            frappe.db.get_value("POS Invoice", name, "custom_split_group") for name in group
-        } - {None, ""}
-        if any(
-            frappe.db.get_value("POS Invoice", name, "custom_split_group") in split_groups for name in joining
-        ):
-            frappe.throw("These bills were split from the same order. Pay them separately.")
+        # Parts of one split order may be merged too (the guests decide to pay
+        # together after all): each keeps its items, and they're paid as one.
 
         merge_group = (
             primary_doc.get("custom_merge_group")

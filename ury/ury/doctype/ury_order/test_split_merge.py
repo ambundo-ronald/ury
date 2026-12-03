@@ -127,21 +127,41 @@ class TestSplitAndMerge(FrappeTestCase):
 		with self.assertRaises(frappe.ValidationError):
 			self.pay(original, self.total(original))
 
-	def test_split_halves_cannot_be_merged_back_and_a_merged_bill_cannot_be_split(self):
-		first, second = self.items
-		original = self.order([(first, 2)])
-		self.print_bill(original)
-		part = self.split(original, 1)
-		with self.assertRaises(frappe.ValidationError):
-			self.merge(original, part)
-
-		other = self.order([(second, 1)])
-		self.merge(part, other)
+	def test_split_parts_merge_back_and_are_paid_once_and_a_merged_bill_cannot_be_split(self):
 		from ury.ury.doctype.ury_order.ury_order import split_bill
 
-		row = frappe.get_doc("POS Invoice", part).items[0]
+		first, second = self.items
+		# Two split orders (like 386 → 442, 444 and 401 → 419), all paid as one.
+		original = self.order([(first, 3)])
+		self.print_bill(original)
+		part1 = self.split(original, 1)
+		part2 = self.split(original, 1)
+		other = self.order([(second, 2)])
+		self.print_bill(other)
+		other_part = self.split(other, 1)
+		bills = [original, part1, part2, other, other_part]
+		# original and other_part already a pair from before merge groups (386 ↔ 419).
+		frappe.db.set_value("POS Invoice", original, "custom_merged_pos_invoice", other_part, update_modified=False)
+		frappe.db.set_value("POS Invoice", other_part, "custom_merged_pos_invoice", original, update_modified=False)
+		frappe.db.commit()
+		for name in (part1, part2, other):
+			self.merge(original, name)
+		self.assertEqual(len({frappe.db.get_value("POS Invoice", n, "custom_merge_group") for n in bills}), 1)
+
+		# A merged bill can't be split again.
+		row = frappe.get_doc("POS Invoice", part1).items[0]
 		with self.assertRaises(frappe.ValidationError):
-			self.as_user(self.cashier, split_bill, part, [{"name": row.name, "qty": 1}])
+			self.as_user(self.cashier, split_bill, part1, [{"name": row.name, "qty": 1}])
+
+		combined = sum(self.total(n) for n in bills)
+		with self.assertRaises(frappe.ValidationError):
+			self.pay(part2, self.total(part2))
+		self.pay(part2, combined)
+		for name in bills:
+			self.assertEqual(self.state(name).docstatus, 1, name)
+			self.assertAlmostEqual(flt(self.state(name).paid_amount), self.total(name), 2)
+		with self.assertRaises(frappe.ValidationError):
+			self.pay(original, self.total(original))
 
 	# --- merge ---------------------------------------------------------------
 
