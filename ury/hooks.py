@@ -229,6 +229,10 @@ scheduler_events = {
 		"* * * * *":[
 			"ury.ury.api.ury_kot_validation.kotValidationThread",
 			"ury.ury.api.reservation_scheduler.process_reservation_no_shows"
+		],
+		# The emailed day report, once the day is over (ury.ury.daily_report).
+		"0 * * * *": [
+			"ury.ury.daily_report.send_due_reports"
 		]
 	},
 	"daily": [

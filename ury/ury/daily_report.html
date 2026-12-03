@@ -1,0 +1,131 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+	body { font-family: Helvetica, Arial, sans-serif; color: #111827; font-size: 12px; margin: 0; padding: 16px; }
+	h1 { font-size: 20px; margin: 0 0 2px; }
+	h2 { font-size: 14px; margin: 22px 0 6px; padding-bottom: 4px; border-bottom: 2px solid #111827; }
+	h3 { font-size: 12px; margin: 12px 0 4px; }
+	.muted { color: #6b7280; }
+	table { width: 100%; border-collapse: collapse; margin-bottom: 4px; page-break-inside: auto; }
+	tr { page-break-inside: avoid; }
+	th { text-align: left; font-weight: 600; color: #374151; background: #f3f4f6; padding: 5px 6px; border-bottom: 1px solid #d1d5db; }
+	td { padding: 5px 6px; border-bottom: 1px solid #e5e7eb; vertical-align: top; }
+	.num { text-align: right; white-space: nowrap; }
+	tr.total td { font-weight: 700; border-top: 1px solid #111827; border-bottom: none; }
+	.cards { width: 100%; border-collapse: separate; border-spacing: 6px; margin: 0 -6px; }
+	.cards td { border: 1px solid #e5e7eb; border-radius: 6px; padding: 8px 10px; width: 25%; }
+	.cards .label { color: #6b7280; font-size: 11px; }
+	.cards .value { font-size: 16px; font-weight: 700; margin-top: 2px; }
+	.none { color: #6b7280; font-style: italic; padding: 4px 0; }
+	.warn { color: #b91c1c; }
+</style>
+</head>
+<body>
+	<h1>{{ d.branch }}: day report</h1>
+	<div class="muted">{{ d.day_label }} (midnight to midnight) · made {{ d.generated }}</div>
+
+	<h2>{{ _("Day total") }}</h2>
+	<table class="cards">
+		<tr>
+			<td><div class="label">{{ _("Total sales") }}</div><div class="value">{{ money(d.totals.total) }}</div></td>
+			<td><div class="label">{{ _("Paid orders") }}</div><div class="value">{{ d.totals.orders }}</div></td>
+			<td><div class="label">{{ _("Average order") }}</div><div class="value">{{ money(d.totals.average) }}</div></td>
+			<td><div class="label">{{ _("Guests") }}</div><div class="value">{{ d.totals.covers | int }}</div></td>
+		</tr>
+	</table>
+	<table>
+		<tr><td>{{ _("Sales before returns") }}</td><td class="num">{{ money(d.totals.gross) }}</td></tr>
+		{% if d.totals.returns %}<tr><td>{{ _("Returns") }}</td><td class="num">{{ money(d.totals.returns) }}</td></tr>{% endif %}
+		<tr><td>{{ _("Discounts given") }}</td><td class="num">{{ money(d.totals.discounts) }}</td></tr>
+		<tr><td>{{ _("Taxes") }}</td><td class="num">{{ money(d.totals.taxes) }}</td></tr>
+		<tr class="total"><td>{{ _("Total sales") }}</td><td class="num">{{ money(d.totals.total) }}</td></tr>
+	</table>
+
+	<h2>{{ _("Money received, by mode of payment") }}</h2>
+	{% if d.payments %}
+	<table>
+		<tr><th>{{ _("Mode of payment") }}</th><th class="num">{{ _("Bills") }}</th><th class="num">{{ _("Received") }}</th></tr>
+		{% for p in d.payments %}
+		<tr><td>{{ p.mode }}</td><td class="num">{{ p.bills }}</td><td class="num">{{ money(p.amount) }}</td></tr>
+		{% endfor %}
+		<tr class="total"><td>{{ _("Total received") }}</td><td></td><td class="num">{{ money(d.payments | sum(attribute="amount")) }}</td></tr>
+	</table>
+	{% if d.change_given %}<div class="muted">{{ _("Change given back on overpaid non-cash payments: {0}").format(money(d.change_given)) }}</div>{% endif %}
+	{% else %}<div class="none">{{ _("No payments.") }}</div>{% endif %}
+
+	{% if summary %}
+	<p class="muted" style="margin-top: 20px;">{{ _("The full report is attached as a PDF: sales per waiter, cashier sessions, unpaid orders and purchases.") }}</p>
+	{% else %}
+
+	<h2>{{ _("Sales per waiter") }}</h2>
+	{% if d.waiters %}
+	<table>
+		<tr><th>{{ _("Waiter") }}</th><th class="num">{{ _("Paid orders") }}</th><th class="num">{{ _("Sales") }}</th><th class="num">{{ _("Average") }}</th><th class="num">{{ _("Opened today, still unpaid") }}</th></tr>
+		{% for w in d.waiters %}
+		<tr><td>{{ w.waiter_name or _("No waiter") }}</td><td class="num">{{ w.orders }}</td><td class="num">{{ money(w.sales) }}</td><td class="num">{{ money(w.average) }}</td><td class="num">{{ money(w.open) if w.open else "" }}</td></tr>
+		{% endfor %}
+		<tr class="total"><td>{{ _("Total") }}</td><td class="num">{{ d.waiters | sum(attribute="orders") }}</td><td class="num">{{ money(d.waiters | sum(attribute="sales")) }}</td><td></td><td class="num">{{ money(d.waiters | sum(attribute="open")) }}</td></tr>
+	</table>
+	<div class="muted">{{ _("A bill several waiters added to is shared by what each one added.") }}</div>
+	{% else %}<div class="none">{{ _("No sales.") }}</div>{% endif %}
+
+	<h2>{{ _("Cashier sessions") }}</h2>
+	{% if d.sessions %}
+	{% for s in d.sessions %}
+	<h3>{{ s.cashier_name }} · {{ s.pos_profile }} · {{ s.status }}</h3>
+	<div class="muted">{{ s.name }} · {{ _("opened") }} {{ s.opened }}{% if s.closed %} · {{ _("closed") }} {{ s.closed }}{% endif %} · {{ s.bills }} {{ _("paid bills") }}</div>
+	{% if s.payments %}
+	<table>
+		<tr><th>{{ _("Mode of payment") }}</th><th class="num">{{ _("Collected") }}</th>{% if s.status == _("Closed") %}<th class="num">{{ _("Counted at closing") }}</th><th class="num">{{ _("Difference") }}</th>{% endif %}</tr>
+		{% for p in s.payments %}
+		<tr><td>{{ p.mode }}</td><td class="num">{{ money(p.amount) }}</td>
+			{% if s.status == _("Closed") %}<td class="num">{{ money(p.counted) if p.counted is not none else "" }}</td><td class="num {% if p.difference %}warn{% endif %}">{{ money(p.difference) if p.difference is not none else "" }}</td>{% endif %}</tr>
+		{% endfor %}
+		<tr class="total"><td>{{ _("Total collected") }}</td><td class="num">{{ money(s.total) }}</td>{% if s.status == _("Closed") %}<td></td><td></td>{% endif %}</tr>
+	</table>
+	{% else %}<div class="none">{{ _("Nothing collected.") }}</div>{% endif %}
+	{% endfor %}
+	{% else %}<div class="none">{{ _("No cashier session took money.") }}</div>{% endif %}
+	{% if d.empty_sessions %}<div class="muted">{{ _("{0} other session(s) were open but took no money.").format(d.empty_sessions) }}</div>{% endif %}
+
+	<h2>{{ _("Orders not yet paid, per waiter") }}</h2>
+	{% if d.open_orders %}
+	{% for g in d.open_orders %}
+	<h3>{{ g.waiter_name }}: {{ g.orders | length }} {{ _("orders") }}, {{ money(g.total) }}</h3>
+	<table>
+		<tr><th>{{ _("Order") }}</th><th>{{ _("Table") }}</th><th>{{ _("Opened") }}</th><th>{{ _("Bill") }}</th><th class="num">{{ _("Amount") }}</th></tr>
+		{% for o in g.orders %}
+		<tr><td>{{ o.name }}</td><td>{{ o.restaurant_table or o.order_type or "" }}</td><td>{{ o.created }}</td><td>{{ _("printed") if o.invoice_printed else _("not printed") }}</td><td class="num">{{ money(o.total) }}</td></tr>
+		{% endfor %}
+	</table>
+	{% endfor %}
+	<table><tr class="total"><td>{{ _("All unpaid orders") }}</td><td class="num">{{ money(d.open_orders | sum(attribute="total")) }}</td></tr></table>
+	{% else %}<div class="none">{{ _("Every order was paid.") }}</div>{% endif %}
+
+	<h2>{{ _("Purchases") }}</h2>
+	<h3>{{ _("Supplier invoices") }}</h3>
+	{% if d.purchase_invoices %}
+	<table>
+		<tr><th>{{ _("Invoice") }}</th><th>{{ _("Supplier") }}</th><th class="num">{{ _("Amount") }}</th><th class="num">{{ _("Still owed") }}</th></tr>
+		{% for p in d.purchase_invoices %}
+		<tr><td>{{ p.name }}{% if p.is_return %} ({{ _("return") }}){% endif %}</td><td>{{ p.supplier_name or p.supplier }}</td><td class="num">{{ money(p.grand_total) }}</td><td class="num">{{ money(p.outstanding_amount) }}</td></tr>
+		{% endfor %}
+		<tr class="total"><td colspan="2">{{ _("Total") }}</td><td class="num">{{ money(d.purchase_invoices | sum(attribute="grand_total")) }}</td><td class="num">{{ money(d.purchase_invoices | sum(attribute="outstanding_amount")) }}</td></tr>
+	</table>
+	{% else %}<div class="none">{{ _("None.") }}</div>{% endif %}
+	<h3>{{ _("Goods received") }}</h3>
+	{% if d.purchase_receipts %}
+	<table>
+		<tr><th>{{ _("Receipt") }}</th><th>{{ _("Supplier") }}</th><th class="num">{{ _("Amount") }}</th></tr>
+		{% for p in d.purchase_receipts %}
+		<tr><td>{{ p.name }}{% if p.is_return %} ({{ _("return") }}){% endif %}</td><td>{{ p.supplier_name or p.supplier }}</td><td class="num">{{ money(p.grand_total) }}</td></tr>
+		{% endfor %}
+		<tr class="total"><td colspan="2">{{ _("Total") }}</td><td class="num">{{ money(d.purchase_receipts | sum(attribute="grand_total")) }}</td></tr>
+	</table>
+	{% else %}<div class="none">{{ _("None.") }}</div>{% endif %}
+	<div class="muted">{{ _("Supplier invoices and goods received are listed apart: an invoice made from a receipt is the same purchase, so don't add the two.") }}</div>
+	{% endif %}
+</body>
+</html>

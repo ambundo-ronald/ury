@@ -353,6 +353,14 @@ def get_waiter_sales(branch=None):
 		return cached
 
 	start, end = _business_day_bounds(branch)
+	rows = waiter_sales(branch, start, end)
+	frappe.cache().set_value(cache_key, rows, expires_in_sec=30)
+	return rows
+
+
+def waiter_sales(branch, start, end):
+	"""Each waiter's paid sales between `start` and `end`, and the bills they
+	opened then that are still unpaid (also used by the emailed day report)."""
 	filters = {"docstatus": ["<", 2], "creation": ["<", end]}
 	if branch:
 		filters["branch"] = branch
@@ -411,6 +419,4 @@ def get_waiter_sales(branch=None):
 		row["sales"] = round(row["sales"], 2)
 		row["open"] = round(row["open"], 2)
 		row["average"] = round(row["sales"] / row["orders"], 2) if row["orders"] else 0
-
-	frappe.cache().set_value(cache_key, rows, expires_in_sec=30)
 	return rows
