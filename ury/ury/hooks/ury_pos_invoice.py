@@ -1,4 +1,5 @@
 import frappe
+from contextlib import contextmanager
 from datetime import datetime
 from frappe.utils import flt, now_datetime, get_time, now, get_datetime
 from ury.ury.doctype.ury_order.ury_order import release_merge_cluster_tables
@@ -278,73 +279,63 @@ def validate_table_reservation_lock(doc, method):
             )
 
 
+@contextmanager
+def in_merge_sync():
+    """Saves made while keeping merged bills in step don't sync again."""
+    previous = getattr(frappe.flags, "in_bill_merge_sync", False)
+    frappe.flags.in_bill_merge_sync = True
+    try:
+        yield
+    finally:
+        frappe.flags.in_bill_merge_sync = previous
+
+
 def sync_merged_invoice(doc):
-    """Keep a merged pair of bills in step (see ury_pos.api.merge_bills).
+    """Keep merged bills in step (see ury.ury.bill_merge).
 
-    While unpaid: the partner gets this bill's printed state and a fresh copy
-    of its items and total, so items added after the merge show on the
-    combined bill. Payments are not copied: they are set only when the pair
-    is paid (ury_order.make_invoice pays and submits both together).
+    While unpaid: the other bills get this bill's printed state and a fresh
+    copy of its items and total, so items added after the merge show on the
+    combined bill. Payments are not copied: they are set when the merge is
+    paid (ury_order.make_invoice pays and submits all its bills together).
 
-    If this bill is submitted some other way (e.g. from the Desk), the
-    partner is paid its own total in the same way and submitted too; a
-    failure stops this submit rather than leaving one bill paid and the
-    other stuck unpaid.
+    If this bill is submitted some other way (e.g. from the Desk), each other
+    bill is paid its own total the same way and submitted too; a failure
+    stops this submit rather than leaving one bill paid and the others stuck.
     """
     if getattr(frappe.flags, "in_bill_merge_sync", False):
         return
-
-    linked_invoice = doc.custom_merged_pos_invoice
-    if not linked_invoice or not frappe.db.exists("POS Invoice", linked_invoice):
+    if not doc.get("custom_merged_pos_invoice") and not doc.get("custom_merge_group"):
         return
 
-    target = frappe.get_doc("POS Invoice", linked_invoice)
-    if target.docstatus != 0:
+    from ury.ury import bill_merge
+
+    group = [doc.name] + [n for n in bill_merge.members(doc.name) if n != doc.name]
+    others = group[1:]
+    if not others:
         return
 
-    frappe.flags.in_bill_merge_sync = True
-    try:
-        target.invoice_printed = doc.invoice_printed
-        target.set("custom_merged_pos_invoice_details", [])
-        for item in doc.items:
-            target.append(
-                "custom_merged_pos_invoice_details",
-                {
-                    "item_code": item.item_code,
-                    "item_name": item.item_name,
-                    "qty": item.qty,
-                    "rate": item.rate,
-                    "amount": item.amount,
-                },
-            )
-        target.custom_merged_total = doc.rounded_total or doc.grand_total
+    if doc.docstatus == 1:
+        main = max(doc.payments, key=lambda p: flt(p.amount), default=None)
+        with in_merge_sync():
+            for name in others:
+                target = frappe.get_doc("POS Invoice", name)
+                target.invoice_printed = doc.invoice_printed
+                target.calculate_taxes_and_totals()
+                due = flt(target.rounded_total) or flt(target.grand_total)
+                if flt(target.paid_amount) + 0.005 < due:
+                    target.set("payments", [])
+                    if main:
+                        target.append("payments", {"mode_of_payment": main.mode_of_payment, "amount": due})
+                target.flags.ignore_permissions = True
+                target.save()
+                target.submit()
+        return
 
-        if doc.docstatus == 1:
-            target.calculate_taxes_and_totals()
-            due = flt(target.rounded_total) or flt(target.grand_total)
-            if flt(target.paid_amount) + 0.005 < due:
-                main = max(doc.payments, key=lambda p: flt(p.amount), default=None)
-                target.set("payments", [])
-                if main:
-                    target.append("payments", {"mode_of_payment": main.mode_of_payment, "amount": due})
-            target.flags.ignore_permissions = True
-            target.save()
-            target.submit()
-        else:
-            target.flags.ignore_version = True
-            target.save(ignore_permissions=True)
-
-        frappe.publish_realtime(
-            "pos_invoice_updated",
-            {
-                "name": target.name,
-                "docstatus": target.docstatus,
-                "paid_amount": target.paid_amount,
-                "invoice_printed": target.invoice_printed,
-            },
-        )
-    finally:
-        frappe.flags.in_bill_merge_sync = False
+    for name in others:
+        frappe.db.set_value("POS Invoice", name, "invoice_printed", doc.invoice_printed, update_modified=False)
+    bill_merge.refresh(group, only=others)
+    for name in others:
+        frappe.publish_realtime("pos_invoice_updated", {"name": name, "docstatus": 0})
 
 
 def on_update(doc, method):

@@ -87,15 +87,21 @@ class TestApprovalRules(ApprovalTestCase):
 		frappe.set_user(self.manager)
 		self.assertEqual(approvals.approve(approvals.CANCEL_ORDER, None, reason="x"), self.manager)
 
+	def test_a_reason_is_always_needed_even_for_a_manager(self):
+		frappe.set_user(self.manager)
+		for reason in (None, "", "   "):
+			with self.assertRaises(approvals.ApprovalRequired):
+				approvals.approve(approvals.REMOVE_SENT_ITEMS, None, reason=reason)
+
 	def test_wrong_pins_lock_the_requester_out(self):
 		frappe.set_user(self.cashier)
 		wrong = new_pin()
 		for attempt in range(approvals.MAX_WRONG_PINS - 1):
 			with self.assertRaises(approvals.ApprovalRequired) as ctx:
-				approvals.approve(approvals.CANCEL_ORDER, None, approval_pin=wrong)
+				approvals.approve(approvals.CANCEL_ORDER, None, reason="x", approval_pin=wrong)
 			self.assertIn("tries left", str(ctx.exception))
 		with self.assertRaises(approvals.ApprovalRequired) as ctx:
-			approvals.approve(approvals.CANCEL_ORDER, None, approval_pin=wrong)
+			approvals.approve(approvals.CANCEL_ORDER, None, reason="x", approval_pin=wrong)
 		self.assertIn("Too many", str(ctx.exception))
 		# Locked: even the right PIN is refused for now.
 		with self.assertRaises(approvals.ApprovalRequired):

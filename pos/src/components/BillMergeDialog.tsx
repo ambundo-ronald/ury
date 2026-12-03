@@ -41,7 +41,8 @@ const BillMergeDialog = ({
   const [searchLoading, setSearchLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [selected, setSelected] = useState<string | null>(null);
+  // Several bills can be merged in one go (one customer paying for several orders).
+  const [selected, setSelected] = useState<string[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
@@ -98,7 +99,7 @@ const BillMergeDialog = ({
     setSearchLoading(false);
     setLoadingMore(false);
     setLoadError(null);
-    setSelected(null);
+    setSelected([]);
     setSearch('');
     setDebouncedSearch('');
     setPage(1);
@@ -159,13 +160,15 @@ const BillMergeDialog = ({
   };
 
   const handleConfirm = async () => {
-    if (!selected) return;
+    if (selected.length === 0) return;
     setIsSubmitting(true);
     setError(null);
     try {
-      await mergeBills(invoiceName, selected);
+      for (const name of selected) {
+        await mergeBills(invoiceName, name);
+      }
       showToast.success(t('bill_merge.merge_success', { invoice: invoiceName }));
-      await onConfirm(selected);
+      await onConfirm(selected[0]);
       onOpenChange(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : t('bill_merge.merge_failed'));
@@ -199,7 +202,7 @@ const BillMergeDialog = ({
           </div>
         )}
         {candidates.map((row) => {
-          const isSelected = selected === row.name;
+          const isSelected = selected.includes(row.name);
           const tableLabel = formatMergedTableLabel(
             row.restaurant_table,
             row.custom_merged_tables
@@ -210,7 +213,11 @@ const BillMergeDialog = ({
               key={row.name}
               type="button"
               disabled={isSubmitting}
-              onClick={() => setSelected(row.name)}
+              onClick={() =>
+                setSelected((prev) =>
+                  prev.includes(row.name) ? prev.filter((n) => n !== row.name) : [...prev, row.name]
+                )
+              }
               className={cn(
                 'flex w-full items-center justify-between rounded-lg border p-3 text-left transition-colors',
                 isSelected
@@ -286,9 +293,13 @@ const BillMergeDialog = ({
           </Button>
           <Button
             onClick={handleConfirm}
-            disabled={isSubmitting || !selected || initialLoading}
+            disabled={isSubmitting || selected.length === 0 || initialLoading}
           >
-            {isSubmitting ? t('common.loading') : t('bill_merge.merge_confirm')}
+            {isSubmitting
+              ? t('common.loading')
+              : selected.length > 1
+                ? t('bill_merge.merge_confirm_n', { count: selected.length })
+                : t('bill_merge.merge_confirm')}
           </Button>
         </DialogFooter>
       </DialogContent>

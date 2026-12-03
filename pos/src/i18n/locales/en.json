@@ -411,7 +411,12 @@
     "already_merged": "This bill already includes a merged bill",
     "secondary_bill": "Merged bill",
     "open_secondary": "Open merged bill",
-    "merged_items": "Items from merged bill"
+    "merged_items": "Items from merged bill",
+    "merged_bills": "{{count}} bills merged",
+    "all_items": "All items",
+    "items_of": "Items on {{invoice}}",
+    "bill_total": "{{invoice}} total",
+    "merge_confirm_n": "Merge {{count}} bills"
   },
   "footer": {
     "dashboard": "Dashboard",

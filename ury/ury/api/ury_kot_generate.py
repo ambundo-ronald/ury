@@ -353,7 +353,8 @@ def kot_execute(
     new_Order_items_array = create_order_items(current_items)
 
     final_array = compare_two_array(new_Order_items_array, new_invoice_items_array)
-    removed_item = get_removed_items(new_invoice_items_array, new_Order_items_array)
+    # compare_two_array already returns items taken off entirely (negative qty).
+    removed_item = []
 
     pos_profile_id = pos_invoice.pos_profile
     pos_profile = frappe.get_doc("POS Profile", pos_profile_id)
@@ -405,21 +406,31 @@ def kot_execute(
         print_combined_waiter_order_slip(invoice_id, created_kot_names, restaurant_table)
 
 
-# Compare two arrays and return the items that are different
+# What changed for the kitchen: per item, the quantity now minus the quantity
+# before. Compared per item, not per line: an item ordered again on a second
+# line (Fries x3, then Fries x1) is 1 more, not "3 -> 1, 2 cancelled".
+# Items no longer on the order come back with their whole quantity negative.
 def compare_two_array(array_1, array_2):
+    current, previous, lines = {}, {}, {}
+    for line in array_1:
+        code = line["item_code"]
+        current[code] = current.get(code, 0) + float(line["qty"] or 0)
+        # Keep the latest line with a comment, so a new round prints its note.
+        if code not in lines or line.get("comments"):
+            lines[code] = line
+    for line in array_2:
+        code = line["item_code"]
+        previous[code] = previous.get(code, 0) + float(line["qty"] or 0)
+        lines.setdefault(code, line)
+
+    def as_qty(value):
+        return int(value) if float(value).is_integer() else value
+
     finalarray = []
-    for index, x in enumerate(array_1):
-        a = list(
-            filter(
-                lambda y: y["item_code"] == x["item_code"] and y["qty"] == x["qty"],
-                array_2,
-            )
-        )
-        if len(a) == 0:
-            b = list(filter(lambda z: z["item_code"] == x["item_code"], array_2))
-            for qtb in b:
-                x["qty"] = int(x["qty"]) - int(qtb["qty"])
-            finalarray.append(x)
+    for code in list(current) + [c for c in previous if c not in current]:
+        delta = current.get(code, 0) - previous.get(code, 0)
+        if abs(delta) > 1e-9:
+            finalarray.append({**lines[code], "qty": as_qty(delta)})
     return finalarray
 
 

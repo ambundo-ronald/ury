@@ -61,6 +61,13 @@ With **POS Profile > "Waiters Can Add to Other Waiters' Tables"** ticked, any wa
 
 **Finding a table:** the Tables page has a search box that filters by table name.
 
+## Several bills paid as one
+
+When one customer pays for several orders, open one of them in Orders, go to **⋯ > Merge bill**, and tick the other bills. More bills can be added to a merged bill later.
+- **Display:** the merged bill shows each bill as a chip on top, and below them all the items as one list. Tap a chip to see only that bill's items; tap it again for all of them.
+- **Payment:** paying any one of them takes the combined total and settles them all together, each at its own amount. Change comes off the cash.
+- **Cancelling one** takes it out of the merge; the others stay merged.
+
 ## Several bills on one table
 
 When a restaurant is full, strangers may share a table but pay apart. Each group gets its own bill.
@@ -84,7 +91,7 @@ remove items already sent to the kitchen**, only with a manager's approval.
 2. A manager types their **approval PIN** on the same screen. Nobody logs out.
 3. The action goes through.
 
-Every approval is recorded in *URY Order Approval Log*: what was done, to
+A **reason is always required**, for managers and supervisors too. Every approval is recorded in *URY Order Approval Log*: what was done, to
 which order, who asked, who approved, the reason and the time.
 
 - **Setting an approval PIN:** each manager sets their own under Desk > *URY
