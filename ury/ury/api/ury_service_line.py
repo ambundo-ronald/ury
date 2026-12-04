@@ -11,6 +11,32 @@ def _require_dashboard():
 	roles.require_dashboard_permission()
 
 
+def seated_since(branch=None):
+	"""{table: when its oldest unpaid bill was opened, and that bill's name}.
+
+	URY Table.latest_invoice_time is a time of day with no date, so a table
+	opened yesterday evening looked like it opened this evening (negative
+	minutes), and one opened yesterday afternoon looked a few minutes old.
+	The unpaid bills' own creation date and time are exact. A bill merged
+	from other tables counts for those tables too."""
+	filters = {"docstatus": 0}
+	if branch:
+		filters["branch"] = branch
+	since = {}
+	for bill in frappe.get_all(
+		"POS Invoice",
+		filters=filters,
+		fields=["name", "restaurant_table", "custom_merged_tables", "creation"],
+		order_by="creation asc",
+		limit_page_length=0,
+	):
+		tables = [bill.restaurant_table] + [t.strip() for t in (bill.custom_merged_tables or "").split(",")]
+		for table in tables:
+			if table and table not in since:
+				since[table] = frappe._dict(creation=get_datetime(bill.creation), invoice=bill.name)
+	return since
+
+
 @frappe.whitelist(methods=["GET"])
 def get_service_line(branch=None):
 	_require_dashboard()
@@ -28,6 +54,7 @@ def get_service_line(branch=None):
 	)
 
 	now = get_datetime()
+	since = seated_since(branch)
 	result = []
 	for t in tables:
 		if t.is_take_away:
@@ -38,8 +65,9 @@ def get_service_line(branch=None):
 			continue
 
 		minutes = None
-		if t.latest_invoice_time:
-			minutes = int((now - get_datetime(str(t.latest_invoice_time))).total_seconds() // 60)
+		seated = since.get(t.name)
+		if seated:
+			minutes = max(int((now - seated.creation).total_seconds() // 60), 0)
 
 		invoice = frappe.db.sql(
 			"""
