@@ -91,11 +91,15 @@ def get_needs_attention(branch=None):
 			"reference": None,
 		})
 
-	tables = frappe.get_all(
-		"URY Table",
-		filters={"occupied": 1, "latest_invoice_time": ["<", add_to_date(get_datetime(), minutes=-60)], **({"branch": branch} if branch else {})},
-		fields=["name"],
+	from ury.ury.api.ury_service_line import seated_since
+
+	# Occupied for over an hour, from the oldest unpaid bill's date and time
+	# (URY Table.latest_invoice_time has no date).
+	hour_ago = add_to_date(get_datetime(), minutes=-60)
+	occupied = set(
+		frappe.get_all("URY Table", filters={"occupied": 1, **({"branch": branch} if branch else {})}, pluck="name")
 	)
+	tables = [t for t, seated in seated_since(branch).items() if t in occupied and seated.creation < hour_ago]
 	if tables:
 		items.append({
 			"type": "table_occupied_long",
