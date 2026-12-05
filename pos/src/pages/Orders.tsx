@@ -17,7 +17,7 @@ import OrderActionsMenu from '../components/OrderActionsMenu';
 import SplitGroupPanel from '../components/SplitGroupPanel';
 import MergedBillPanel from '../components/MergedBillPanel';
 import { printOrder } from '../lib/print';
-import { canMergeTables, canPrintBills, canSettlePayment, canTakeOrders } from '../lib/permissions';
+import { canPrintBills, canSettlePayment, canSplitMergeBills, canTakeOrders } from '../lib/permissions';
 import { call } from '@ury/core';
 import { useManagerApproval } from '../components/ManagerApproval';
 import { splitBill } from '../lib/order-api';
@@ -114,6 +114,8 @@ export default function Orders() {
 
   const canSplitBill = useMemo(() => {
     if (!selectedOrder || selectedOrderItems.length === 0) return false;
+    // Splitting bills: cashiers and managers, not supervisors or waiters.
+    if (!canSplitMergeBills(posStore.posProfile)) return false;
 
     const hasSplittableItems =
       selectedOrderItems.length >= 2 ||
@@ -124,7 +126,7 @@ export default function Orders() {
     // Use invoice_printed to distinguish pre-print vs post-print split eligibility.
     const invoicePrinted = String(selectedOrder.invoice_printed);
     return invoicePrinted === '0' || invoicePrinted === '1';
-  }, [selectedOrder, selectedOrderItems]);
+  }, [selectedOrder, selectedOrderItems, posStore.posProfile]);
 
   const isSecondaryMergedBill = useMemo(() => {
     if (!selectedOrder) return false;
@@ -136,7 +138,7 @@ export default function Orders() {
     if (!isOrderEditable(selectedOrder.status)) return false;
     // A merged bill can take more bills (several orders paid as one).
     // Merging bills is for cashiers and above, never waiters.
-    return canMergeTables(posStore.posProfile);
+    return canSplitMergeBills(posStore.posProfile);
   }, [selectedOrder, selectedOrderItems, isSecondaryMergedBill, posStore.posProfile]);
 
   const selectedOrderTotals = useMemo(() => {

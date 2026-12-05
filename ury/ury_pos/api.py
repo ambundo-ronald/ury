@@ -1731,10 +1731,10 @@ def merge_bills(primary_invoice, secondary_invoice):
         primary_doc = frappe.get_doc("POS Invoice", primary_invoice)
         secondary_doc = frappe.get_doc("POS Invoice", secondary_invoice)
 
-        # Merging bills is for cashiers and above, never waiters.
+        # Merging bills: cashiers and managers, not supervisors or waiters.
         from ury.ury import roles as ury_roles
 
-        ury_roles.require_table_management(primary_doc.pos_profile or None)
+        ury_roles.require_bill_split_merge()
 
         # Authorization: caller must have write permission on both invoices
         if not frappe.has_permission("POS Invoice", "write", doc=primary_doc):

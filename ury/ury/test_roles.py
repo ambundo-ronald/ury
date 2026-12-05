@@ -401,3 +401,33 @@ class TestSupervisor(RolesTestCase):
 		doc.insert(ignore_permissions=True)
 		self.assertTrue(doc.pin_hash)
 		frappe.db.rollback()
+
+
+class TestSplitMergeBillsCashiersAndManagers(RolesTestCase):
+	"""Splitting and merging bills: cashiers and managers (and admins), not supervisors or waiters."""
+
+	def test_capability(self):
+		for name, role, allowed in (
+			("waiter.sm", "URY Captain", False),
+			("supervisor.sm", "URY Supervisor", False),
+			("cashier.sm", "URY Cashier", True),
+			("manager.sm", "URY Manager", True),
+			("admin.sm", "URY Admin", True),
+		):
+			self.assertEqual(
+				roles.pos_capabilities(user=make_user(name, role))["canSplitMergeBills"], allowed, role
+			)
+
+	def test_a_supervisor_is_refused_on_the_server(self):
+		from unittest.mock import MagicMock, patch
+
+		from ury.ury.doctype.ury_order.ury_order import split_bill
+		from ury.ury_pos.api import merge_bills
+
+		for name, role in (("supervisor.sn", "URY Supervisor"), ("waiter.sn", "URY Captain")):
+			frappe.set_user(make_user(name, role))
+			with patch("ury.ury_pos.api.frappe.get_doc", return_value=MagicMock(pos_profile=None)):
+				self.assertRaises(frappe.PermissionError, merge_bills, "A", "B")
+			self.assertRaises(frappe.PermissionError, split_bill, "A", [{"name": "x", "qty": 1}])
+		frappe.set_user(make_user("cashier.sn", "URY Cashier"))
+		roles.require_bill_split_merge()
