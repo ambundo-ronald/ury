@@ -168,6 +168,13 @@ if __name__ == "__main__":
     unittest.main()
 
 class TestSearchPosInvoiceBranchScoping(FrappeTestCase):
+    """Branch scoping only: these users see every waiter's orders (cashiers)."""
+
+    def setUp(self):
+        patcher = patch("ury.ury_pos.api._own_orders_only", return_value=None)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
 
     @patch("ury.ury_pos.api.frappe.get_all")
     @patch("ury.ury_pos.api._enrich_split_group_meta")

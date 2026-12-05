@@ -104,6 +104,18 @@
 	<table><tr class="total"><td>{{ _("All unpaid orders") }}</td><td class="num">{{ money(d.open_orders | sum(attribute="total")) }}</td></tr></table>
 	{% else %}<div class="none">{{ _("Every order was paid.") }}</div>{% endif %}
 
+	<h2>{{ _("Complimentary (given away)") }}</h2>
+	{% if d.complimentary %}
+	<table>
+		<tr><th>{{ _("Bill") }}</th><th>{{ _("Table") }}</th><th>{{ _("Reason") }}</th><th class="num">{{ _("Menu price") }}</th><th class="num">{{ _("Cost") }}</th></tr>
+		{% for c in d.complimentary %}
+		<tr><td>{{ c.name }}</td><td>{{ c.restaurant_table or "" }}</td><td>{{ (c.cancel_reason or "").replace("Complimentary: ", "") }}</td><td class="num">{{ money(c.total) }}</td><td class="num">{{ money(c.cost) if c.cost is not none else _("not issued") }}</td></tr>
+		{% endfor %}
+		<tr class="total"><td colspan="3">{{ _("Total") }}</td><td class="num">{{ money(d.complimentary | sum(attribute="total")) }}</td><td class="num">{{ money(d.complimentary | selectattr("cost") | sum(attribute="cost")) }}</td></tr>
+	</table>
+	<div class="muted">{{ _("Not in sales. The cost is charged to the complimentary expense account.") }}</div>
+	{% else %}<div class="none">{{ _("None.") }}</div>{% endif %}
+
 	<h2>{{ _("Purchases") }}</h2>
 	<h3>{{ _("Supplier invoices") }}</h3>
 	{% if d.purchase_invoices %}

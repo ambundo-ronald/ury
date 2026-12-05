@@ -42,15 +42,13 @@ export const DEFAULT_PAYMENT_MODE="Cash"
 
 export type OrderStatusType = "Draft" | "Unbilled" | "Recently Paid" | "Paid" | "Consolidated" | "Return";
 
-// Base status types that are always available
+// Base status types that are always available. Pending ("Draft") is every
+// unpaid bill, printed or not; each shows whether it is printed, and only a
+// printed bill can be paid.
 export const BASE_ORDER_STATUS_TYPES = [
     {
         label: "Draft",
         value: "Draft"
-    },
-    {
-        label: "Unbilled",
-        value: "Unbilled"
     }
 ];
 

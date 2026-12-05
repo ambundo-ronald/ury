@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef } from 'react';
-import { Clock, User, UserCheck, Receipt, Printer, Pencil, X, GitBranch, GitMerge } from 'lucide-react';
+import { Clock, User, UserCheck, Receipt, Printer, Pencil, X, GitBranch, GitMerge, Gift } from 'lucide-react';
 import { Badge, Button, Card, CardContent } from '@ury/ui';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@ury/ui';
 import { showToast } from '@ury/ui';
@@ -49,6 +49,14 @@ function isPaidOrder(order: { status: string; docstatus?: number }) {
   return order.docstatus === 1 || ['Paid', 'Recently Paid', 'Consolidated'].includes(order.status);
 }
 
+/** The badge: an unpaid bill says whether it is printed (only a printed bill can be paid). */
+function statusLabel(order: { status: string; invoice_printed?: number | string; docstatus?: number }) {
+  if (order.status === 'Draft' || order.status === 'Unbilled') {
+    return String(order.invoice_printed) === '1' ? t('order_status_types.printed') : t('order_status_types.not_printed');
+  }
+  return t(`order_status_types.${order.status.toLowerCase().replace(/ /g, '_')}`);
+}
+
 function isOrderEditable(status: string) {
   return status === 'Draft' || status === 'Unbilled' || status === 'Recently Paid';
 }
@@ -90,6 +98,10 @@ export default function Orders() {
   const [cancelDialogOpen, setCancelDialogOpen] = React.useState(false);
   const [cancelReason, setCancelReason] = React.useState('');
   const [cancelLoading, setCancelLoading] = React.useState(false);
+  // Complimentary: the business gives the bill away; its cost goes to an expense account.
+  const [compOpen, setCompOpen] = React.useState(false);
+  const [compReason, setCompReason] = React.useState('');
+  const [compLoading, setCompLoading] = React.useState(false);
   const [editLoading, setEditLoading] = React.useState(false);
   const [showPaymentDialog, setShowPaymentDialog] = React.useState(false);
   const [showSplitDialog, setShowSplitDialog] = React.useState(false);
@@ -199,6 +211,48 @@ export default function Orders() {
     }
   };
 
+  const canMakeComplimentary =
+    !!selectedOrder &&
+    !!posStore.posProfile?.custom_complimentary_account &&
+    canSettlePayment(posStore.posProfile) &&
+    isOrderEditable(selectedOrder.status) &&
+    !isPaidOrder(selectedOrder) &&
+    !isMergedBill(selectedOrder);
+
+  async function handleComplimentary() {
+    if (!selectedOrder) return;
+    if (!compReason.trim()) {
+      showToast.error(t('complimentary.reason_required'));
+      return;
+    }
+    setCompLoading(true);
+    try {
+      // No manager PIN: the cashier gives a reason, which is logged.
+      const done = await call.post('ury.ury.complimentary.make_complimentary', {
+        invoice: selectedOrder.name,
+        reason: compReason,
+      });
+      const result = (done as { message?: { draft?: boolean; problem?: string; cost?: number | null } })?.message;
+      if (result?.draft) {
+        showToast.error(t('complimentary.stock_draft', { reason: result.problem || '' }));
+      } else {
+        showToast.success(
+          result?.cost != null
+            ? t('complimentary.done_cost', { cost: formatCurrency(result.cost) })
+            : t('complimentary.done')
+        );
+      }
+      setCompOpen(false);
+      setCompReason('');
+      clearSelectedOrder();
+      fetchOrders();
+    } catch (err) {
+      showToast.error(parseFrappeError(err, t('complimentary.failed')));
+    } finally {
+      setCompLoading(false);
+    }
+  }
+
   async function handleCancelOrder() {
     if (!selectedOrder) return;
     if (!cancelReason.trim()) {
@@ -303,13 +357,8 @@ export default function Orders() {
       if (selectedOrder && typeof selectedOrder === 'object') {
         selectOrder({ ...selectedOrder, invoice_printed: 1 });
       }
-      // If order was Unbilled, set to Draft and reload draft orders
-      if (selectedStatus === 'Draft') {
-        setSelectedStatus('Unbilled');
-        fetchOrders();
-      } else {
-        fetchOrders();
-      }
+      // Still Pending, now printed: ready for the cashier.
+      fetchOrders();
     } catch (err: any) {
       showToast.error(t('errors.print_failed', { reason: err?.message || String(err) }));
     } finally {
@@ -325,15 +374,8 @@ export default function Orders() {
     const result = await splitBill(selectedOrder.name, payload.itemsToMove, payload.customer);
     showToast.success(t('bill_split.split_success', { invoice: result.new_invoice }));
 
-    const childOnUnbilledTab =
-      !!selectedOrder.restaurant_table &&
-      String(selectedOrder.invoice_printed) === '1';
-
-    if (childOnUnbilledTab) {
-      await setSelectedStatus('Unbilled');
-    } else {
-      await fetchOrders();
-    }
+    // Both bills stay under Pending.
+    await fetchOrders();
 
     const splitGroup = await getSplitGroup(result.new_invoice).catch(() => null);
     if (splitGroup?.invoices?.length) {
@@ -476,7 +518,7 @@ export default function Orders() {
                       </div>
                       <div className="min-w-0">{staff}</div>
                       <Badge variant={getBadgeVariant(order.status)}>
-                        {t(`order_status_types.${order.status.toLowerCase().replace(/ /g, '_')}`)}
+                        {statusLabel(order)}
                       </Badge>
                       <span className="text-end text-sm font-semibold tabular-nums text-primary">
                         {formatCurrency(cardTotal)}
@@ -535,7 +577,7 @@ export default function Orders() {
                       </div>
                       <div className="flex shrink-0 items-center gap-1">
                         <Badge variant={getBadgeVariant(order.status)}>
-                          {t(`order_status_types.${order.status.toLowerCase().replace(/ /g, '_')}`)}
+                          {statusLabel(order)}
                         </Badge>
                       </div>
                     </div>
@@ -657,6 +699,17 @@ export default function Orders() {
                           {editLoading && <span className="ms-2 text-xs">{t('common.loading')}</span>}
                         </button>
                       )}
+                      {canMakeComplimentary && (
+                        <button
+                          type="button"
+                          className="inline-flex items-center justify-center rounded-md p-2 bg-gray-100 hover:bg-gray-200 text-purple-700 focus:outline-none focus:ring-2 focus:ring-purple-500"
+                          aria-label={t('complimentary.button')}
+                          title={t('complimentary.button')}
+                          onClick={() => setCompOpen(true)}
+                        >
+                          <Gift className="w-4 h-4" />
+                        </button>
+                      )}
                       {canCancelInvoice && (
                         <button
                           type="button"
@@ -670,7 +723,7 @@ export default function Orders() {
                     </>
                   )}
                   <Badge variant={getBadgeVariant(selectedOrder.status)}>
-                    {t(`order_status_types.${selectedOrder.status.toLowerCase().replace(/ /g, '_')}`)}
+                    {statusLabel(selectedOrder)}
                   </Badge>
                 </div>
               </div>
@@ -704,6 +757,34 @@ export default function Orders() {
                 </div>
               )}
             </div>
+            {/* Complimentary Dialog */}
+            <Dialog open={compOpen} onOpenChange={(open) => !compLoading && setCompOpen(open)}>
+              <DialogContent>
+                <DialogHeader>
+                  <DialogTitle>{t('complimentary.title', { invoice: selectedOrder.name })}</DialogTitle>
+                  <DialogDescription>
+                    {t('complimentary.description', { total: formatCurrency(selectedOrder.rounded_total) })}
+                  </DialogDescription>
+                </DialogHeader>
+                <div className="px-6 mb-3">
+                  <Textarea
+                    placeholder={t('complimentary.reason_placeholder')}
+                    value={compReason}
+                    onChange={(e) => setCompReason(e.target.value)}
+                    disabled={compLoading}
+                    autoFocus
+                  />
+                </div>
+                <DialogFooter>
+                  <Button variant="outline" onClick={() => setCompOpen(false)} disabled={compLoading}>
+                    {t('common.cancel')}
+                  </Button>
+                  <Button onClick={handleComplimentary} disabled={compLoading || !compReason.trim()}>
+                    {compLoading ? t('common.loading') : t('complimentary.confirm')}
+                  </Button>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
             {/* Cancel Order Dialog */}
             <Dialog open={cancelDialogOpen} onOpenChange={setCancelDialogOpen}>
               <DialogContent>
