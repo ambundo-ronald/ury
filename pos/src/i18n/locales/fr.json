@@ -420,13 +420,15 @@
     "aggregators": "Agrégateurs"
   },
   "order_status_types": {
-    "paid_all": "Toutes facturées",
+    "paid_all": "Toutes payées",
     "draft": "En attente",
-    "unbilled": "Non facturé",
-    "recently_paid": "Facturées",
-    "paid": "Facturée",
+    "unbilled": "En attente",
+    "recently_paid": "Payées",
+    "paid": "Payées",
     "consolidated": "Consolidé",
-    "return": "Retour"
+    "return": "Retour",
+    "printed": "Imprimée",
+    "not_printed": "Non imprimée"
   },
   "station": {
     "done": "Terminé",

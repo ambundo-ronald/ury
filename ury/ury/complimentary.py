@@ -1,9 +1,8 @@
 """Complimentary bills: food and drink the business gives away.
 
 The POS Profile names the expense account ("Complimentary Expense Account").
-The cashier marks an unpaid bill complimentary with a reason (below manager
-level, a manager or supervisor approves with their PIN, as for a cancel).
-Then:
+The cashier marks an unpaid bill complimentary with a reason (no manager
+PIN; who did it and why is logged in URY Order Approval Log). Then:
 
 - what the bill used leaves stock at cost, charged to that account: a
   Material Issue Stock Entry with the stock items themselves (a soda) and
@@ -52,7 +51,7 @@ def items_used(invoice):
 
 
 @frappe.whitelist(methods=["POST"])
-def make_complimentary(invoice, reason, approval_pin=None):
+def make_complimentary(invoice, reason):
 	"""Close an unpaid bill as complimentary: its cost goes to the profile's expense account."""
 	doc = frappe.get_doc("POS Invoice", invoice)
 	if not roles.can_settle_payment(frappe.get_cached_doc("POS Profile", doc.pos_profile) if doc.pos_profile else None):
@@ -70,10 +69,22 @@ def make_complimentary(invoice, reason, approval_pin=None):
 	if not account:
 		frappe.throw(_("Set the Complimentary Expense Account on POS Profile {0} first.").format(doc.pos_profile))
 
-	approvals.approve(
-		approvals.COMPLIMENTARY, invoice, reason=reason, approval_pin=approval_pin,
-		detail=_("Bill total {0}").format(doc.rounded_total or doc.grand_total),
-	)
+	reason = (reason or "").strip()
+	if not reason:
+		frappe.throw(_("Give a reason for the complimentary bill."))
+	# No manager PIN: the cashier decides, and it's on record.
+	frappe.get_doc(
+		{
+			"doctype": "URY Order Approval Log",
+			"action": approvals.COMPLIMENTARY,
+			"invoice": invoice,
+			"requested_by": frappe.session.user,
+			"approved_by": frappe.session.user,
+			"reason": reason,
+			"detail": _("Bill total {0}").format(doc.rounded_total or doc.grand_total),
+			"time": frappe.utils.now_datetime(),
+		}
+	).insert(ignore_permissions=True)
 
 	entry, uncosted, problem = _issue_stock(doc, account)
 	_close_bill(doc, reason, entry)

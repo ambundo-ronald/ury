@@ -447,13 +447,15 @@
     "aggregators": "Aggregators"
   },
   "order_status_types": {
-    "paid_all": "All billed",
+    "paid_all": "All paid",
     "draft": "Pending",
-    "unbilled": "Unbilled",
-    "recently_paid": "Billed",
-    "paid": "Billed",
+    "unbilled": "Pending",
+    "recently_paid": "Paid",
+    "paid": "Paid",
     "consolidated": "Consolidated",
-    "return": "Return"
+    "return": "Return",
+    "printed": "Printed",
+    "not_printed": "Not printed"
   },
   "station": {
     "done": "Done",
@@ -520,7 +522,6 @@
     "description": "The business gives this bill ({{total}}) away. It closes without a sale, and what it used leaves stock at cost into the complimentary expense account.",
     "reason_placeholder": "Who it's for and why (e.g. owner's guests, staff meal)",
     "reason_required": "Give a reason for the complimentary bill.",
-    "approval_title": "Approve complimentary bill",
     "confirm": "Make complimentary",
     "done": "Bill made complimentary.",
     "done_cost": "Bill made complimentary. Cost {{cost}} charged to the complimentary account.",

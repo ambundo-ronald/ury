@@ -553,6 +553,9 @@ def getPosInvoice(status, limit, limit_start):
     updatedlist = []
     limit = int(limit)+1
     limit_start = int(limit_start)
+    # Pending: every unpaid bill, printed or not (the POS shows which are
+    # printed; only a printed bill can be paid). "Unbilled" (printed only)
+    # is kept for older screens.
     if status == "Draft":
         invoices = frappe.db.sql(
             """
@@ -566,7 +569,6 @@ def getPosInvoice(status, limit, limit_start):
                 additional_discount_percentage, discount_amount
             FROM `tabPOS Invoice` 
             WHERE branch = %s AND status = %s AND (%s IS NULL OR waiter = %s) 
-            AND invoice_printed = 0
             ORDER BY modified desc
             LIMIT %s OFFSET %s
             """,
@@ -677,10 +679,8 @@ def searchPosInvoice(query,status):
             "invoice_printed": 1
         })
     elif status == "Draft":
-        filters.update({
-            "status": "draft",
-            "invoice_printed": 0
-        })
+        # Pending: every unpaid bill, printed or not.
+        filters.update({"status": "draft"})
     pos_invoices = frappe.get_all(
         "POS Invoice",
         filters=filters,           

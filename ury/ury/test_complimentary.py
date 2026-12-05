@@ -136,16 +136,14 @@ class TestComplimentaryBill(FrappeTestCase):
 		self.made.append(bill)
 		self.assertEqual(frappe.db.get_value("URY Table", self.table, "occupied"), 1)
 
-		# A waiter may not; a cashier needs a reason, then a manager's PIN.
+		# A waiter may not; a cashier needs a reason, and no manager's PIN.
 		with self.assertRaises(frappe.PermissionError):
 			self.as_user(self.waiter, complimentary.make_complimentary, bill, "owner's guests")
 		with self.assertRaises(frappe.ValidationError):
 			self.as_user(self.cashier, complimentary.make_complimentary, bill, "")
-		with self.assertRaises(frappe.ValidationError):
-			self.as_user(self.cashier, complimentary.make_complimentary, bill, "owner's guests")
 		self.assertEqual(frappe.db.get_value("POS Invoice", bill, "docstatus"), 0)
 
-		result = self.as_user(self.manager, complimentary.make_complimentary, bill, "owner's guests")
+		result = self.as_user(self.cashier, complimentary.make_complimentary, bill, "owner's guests")
 		state = frappe.db.get_value(
 			"POS Invoice", bill, ["docstatus", "status", complimentary.FLAG, "cancel_reason", "paid_amount"], as_dict=True
 		)
@@ -157,7 +155,7 @@ class TestComplimentaryBill(FrappeTestCase):
 		if result["stock_entry"] is None:
 			self.assertEqual(result["uncosted"], [self.item.item_name])
 		self.assertTrue(
-			frappe.db.exists("URY Order Approval Log", {"invoice": bill, "action": "Complimentary", "approved_by": self.manager})
+			frappe.db.exists("URY Order Approval Log", {"invoice": bill, "action": "Complimentary", "requested_by": self.cashier})
 		)
 		# The kitchen keeps its tickets: no cancelled ticket for food that was served.
 		self.assertFalse(frappe.db.exists("URY KOT", {"invoice": bill, "docstatus": 2}))

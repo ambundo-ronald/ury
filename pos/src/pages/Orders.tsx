@@ -49,6 +49,14 @@ function isPaidOrder(order: { status: string; docstatus?: number }) {
   return order.docstatus === 1 || ['Paid', 'Recently Paid', 'Consolidated'].includes(order.status);
 }
 
+/** The badge: an unpaid bill says whether it is printed (only a printed bill can be paid). */
+function statusLabel(order: { status: string; invoice_printed?: number | string; docstatus?: number }) {
+  if (order.status === 'Draft' || order.status === 'Unbilled') {
+    return String(order.invoice_printed) === '1' ? t('order_status_types.printed') : t('order_status_types.not_printed');
+  }
+  return t(`order_status_types.${order.status.toLowerCase().replace(/ /g, '_')}`);
+}
+
 function isOrderEditable(status: string) {
   return status === 'Draft' || status === 'Unbilled' || status === 'Recently Paid';
 }
@@ -219,17 +227,11 @@ export default function Orders() {
     }
     setCompLoading(true);
     try {
-      // A cashier needs a manager's PIN; a manager does it directly.
-      const done = await withApproval(
-        (approval) =>
-          call.post('ury.ury.complimentary.make_complimentary', {
-            invoice: selectedOrder.name,
-            reason: compReason,
-            approval_pin: approval?.pin,
-          }),
-        { title: t('complimentary.approval_title') }
-      );
-      if (done === undefined) return;
+      // No manager PIN: the cashier gives a reason, which is logged.
+      const done = await call.post('ury.ury.complimentary.make_complimentary', {
+        invoice: selectedOrder.name,
+        reason: compReason,
+      });
       const result = (done as { message?: { draft?: boolean; problem?: string; cost?: number | null } })?.message;
       if (result?.draft) {
         showToast.error(t('complimentary.stock_draft', { reason: result.problem || '' }));
@@ -355,13 +357,8 @@ export default function Orders() {
       if (selectedOrder && typeof selectedOrder === 'object') {
         selectOrder({ ...selectedOrder, invoice_printed: 1 });
       }
-      // If order was Unbilled, set to Draft and reload draft orders
-      if (selectedStatus === 'Draft') {
-        setSelectedStatus('Unbilled');
-        fetchOrders();
-      } else {
-        fetchOrders();
-      }
+      // Still Pending, now printed: ready for the cashier.
+      fetchOrders();
     } catch (err: any) {
       showToast.error(t('errors.print_failed', { reason: err?.message || String(err) }));
     } finally {
@@ -377,15 +374,8 @@ export default function Orders() {
     const result = await splitBill(selectedOrder.name, payload.itemsToMove, payload.customer);
     showToast.success(t('bill_split.split_success', { invoice: result.new_invoice }));
 
-    const childOnUnbilledTab =
-      !!selectedOrder.restaurant_table &&
-      String(selectedOrder.invoice_printed) === '1';
-
-    if (childOnUnbilledTab) {
-      await setSelectedStatus('Unbilled');
-    } else {
-      await fetchOrders();
-    }
+    // Both bills stay under Pending.
+    await fetchOrders();
 
     const splitGroup = await getSplitGroup(result.new_invoice).catch(() => null);
     if (splitGroup?.invoices?.length) {
@@ -528,7 +518,7 @@ export default function Orders() {
                       </div>
                       <div className="min-w-0">{staff}</div>
                       <Badge variant={getBadgeVariant(order.status)}>
-                        {t(`order_status_types.${order.status.toLowerCase().replace(/ /g, '_')}`)}
+                        {statusLabel(order)}
                       </Badge>
                       <span className="text-end text-sm font-semibold tabular-nums text-primary">
                         {formatCurrency(cardTotal)}
@@ -587,7 +577,7 @@ export default function Orders() {
                       </div>
                       <div className="flex shrink-0 items-center gap-1">
                         <Badge variant={getBadgeVariant(order.status)}>
-                          {t(`order_status_types.${order.status.toLowerCase().replace(/ /g, '_')}`)}
+                          {statusLabel(order)}
                         </Badge>
                       </div>
                     </div>
@@ -733,7 +723,7 @@ export default function Orders() {
                     </>
                   )}
                   <Badge variant={getBadgeVariant(selectedOrder.status)}>
-                    {t(`order_status_types.${selectedOrder.status.toLowerCase().replace(/ /g, '_')}`)}
+                    {statusLabel(selectedOrder)}
                   </Badge>
                 </div>
               </div>
