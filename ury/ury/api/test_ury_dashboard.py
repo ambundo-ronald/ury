@@ -90,6 +90,18 @@ class TestGetDashboardStats(FrappeTestCase):
 
 
 class TestGetNeedsAttention(FrappeTestCase):
+    """A fixed business day: these tests mock the database the day's hours come from."""
+
+    def setUp(self):
+        from datetime import datetime as _dt
+
+        patcher = patch(
+            "ury.ury.business_day.bounds",
+            return_value=(_dt(2026, 8, 19, 0, 0), _dt(2026, 8, 20, 0, 0)),
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
 
     @patch("ury.ury.api.ury_dashboard.frappe.cache")
     def test_cache_hit_returns_immediately(self, mock_cache_obj):
