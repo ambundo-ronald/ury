@@ -90,6 +90,18 @@ class TestGetDashboardStats(FrappeTestCase):
 
 
 class TestGetNeedsAttention(FrappeTestCase):
+    """A fixed business day: these tests mock the database the day's hours come from."""
+
+    def setUp(self):
+        from datetime import datetime as _dt
+
+        patcher = patch(
+            "ury.ury.business_day.bounds",
+            return_value=(_dt(2026, 8, 19, 0, 0), _dt(2026, 8, 20, 0, 0)),
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
 
     @patch("ury.ury.api.ury_dashboard.frappe.cache")
     def test_cache_hit_returns_immediately(self, mock_cache_obj):
@@ -103,13 +115,14 @@ class TestGetNeedsAttention(FrappeTestCase):
         self.assertEqual(result, cached_items)
         mock_cache_instance.get_value.assert_called_once_with("ury_dashboard_needs_attention:URY Branch")
 
+    @patch("ury.ury.api.ury_service_line.seated_since", return_value={})
     @patch("ury.ury.api.ury_dashboard.frappe.get_all")
     @patch("ury.ury.api.ury_dashboard.frappe.db.sql")
     @patch("ury.ury.api.ury_dashboard.frappe.cache")
     @patch("ury.ury.api.ury_dashboard.add_to_date")
     @patch("ury.ury.api.ury_dashboard.get_datetime")
     @patch("ury.ury.api.ury_dashboard.today")
-    def test_cache_miss_with_pending_payments(self, mock_today, mock_get_datetime, mock_add_to_date, mock_cache_obj, mock_sql, mock_get_all):
+    def test_cache_miss_with_pending_payments(self, mock_today, mock_get_datetime, mock_add_to_date, mock_cache_obj, mock_sql, mock_get_all, mock_seated):
         mock_cache_instance = MagicMock()
         mock_cache_obj.return_value = mock_cache_instance
         mock_cache_instance.get_value.return_value = None
@@ -128,13 +141,14 @@ class TestGetNeedsAttention(FrappeTestCase):
         self.assertEqual(pending_items[0]["severity"], "high")
         mock_cache_instance.set_value.assert_called_once()
 
+    @patch("ury.ury.api.ury_service_line.seated_since", return_value={})
     @patch("ury.ury.api.ury_dashboard.frappe.get_all")
     @patch("ury.ury.api.ury_dashboard.frappe.db.sql")
     @patch("ury.ury.api.ury_dashboard.frappe.cache")
     @patch("ury.ury.api.ury_dashboard.add_to_date")
     @patch("ury.ury.api.ury_dashboard.get_datetime")
     @patch("ury.ury.api.ury_dashboard.today")
-    def test_cache_miss_all_empty(self, mock_today, mock_get_datetime, mock_add_to_date, mock_cache_obj, mock_sql, mock_get_all):
+    def test_cache_miss_all_empty(self, mock_today, mock_get_datetime, mock_add_to_date, mock_cache_obj, mock_sql, mock_get_all, mock_seated):
         mock_cache_instance = MagicMock()
         mock_cache_obj.return_value = mock_cache_instance
         mock_cache_instance.get_value.return_value = None

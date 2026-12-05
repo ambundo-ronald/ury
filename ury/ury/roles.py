@@ -168,6 +168,21 @@ def is_cashier_only(user=None) -> bool:
 	return level(None, user) == CASHIER
 
 
+# Splitting and merging bills: cashiers and managers (and admins), not
+# supervisors or waiters.
+BILL_SPLIT_MERGE_ROLES = {"URY Cashier", "URY Manager", "URY Admin", "System Manager"}
+
+
+def can_split_merge_bills(user=None) -> bool:
+	user = user or frappe.session.user
+	return user == "Administrator" or bool(BILL_SPLIT_MERGE_ROLES & _roles(None, user))
+
+
+def require_bill_split_merge():
+	if not can_split_merge_bills():
+		frappe.throw(frappe._("Only a cashier or manager can split or merge bills."), frappe.PermissionError)
+
+
 def sees_all_orders(user=None) -> bool:
 	"""Waiters see only their own orders; cashiers and above see everyone's."""
 	return level(None, user) >= CASHIER
@@ -240,4 +255,5 @@ def pos_capabilities(pos_profile=None, user=None) -> dict:
 		"canAddToOtherTables": waiter_credit.can_add_to_others(pos_profile, user),
 		"canTakeOrders": user_level != CASHIER,
 		"canPrintBills": user_level != CASHIER,
+		"canSplitMergeBills": can_split_merge_bills(user),
 	}

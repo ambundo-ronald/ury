@@ -1,9 +1,10 @@
 """The till: one open POS session per POS Profile at a time.
 
 Cashiers hand over by closing their shift; the next cashier then opens a
-new session. Several sessions a day are fine, one after another. ERPNext
-16 also refuses orders against a session opened on an earlier day, so the
-till must be closed and opened again after midnight.
+new session. Several sessions a day are fine, one after another. A session
+works until the restaurant's day ends (3 AM when the day starts at 3, see
+ury.ury.business_day); one left open into the next day must be closed and
+a new one opened.
 """
 
 import frappe
@@ -40,8 +41,8 @@ def explain_error(error) -> str | None:
 	text = str(error)
 	if "is outdated" in text or "Outdated POS Opening Entry" in text:
 		return _(
-			"The till was opened on an earlier day. The cashier, or a manager, must close it and"
-			" open today's till before orders can be taken or paid."
+			"The till was opened on an earlier day (before today's day started). The cashier, or a"
+			" manager, must close it and open today's till before orders can be taken or paid."
 		)
 	if "No open POS Opening Entry" in text or "POS Opening Entry Missing" in text:
 		return _("The till is not open. Ask the cashier to open it.")
@@ -56,7 +57,9 @@ def ensure_can_open(pos_profile: str):
 	if session.user == frappe.session.user:
 		frappe.throw(_("Your shift is already open on this till."))
 	opener = frappe.utils.get_fullname(session.user) or session.user
-	if getdate(session.period_start_date) < getdate(today()):
+	from ury.ury import business_day
+
+	if not business_day.session_is_current(session.period_start_date, pos_profile):
 		frappe.throw(
 			_("{0}'s till from {1} is still open. It must be closed before a new one is opened.").format(
 				opener, formatdate(session.period_start_date)

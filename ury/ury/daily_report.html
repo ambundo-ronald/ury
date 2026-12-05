@@ -24,7 +24,7 @@
 </head>
 <body>
 	<h1>{{ d.branch }}: day report</h1>
-	<div class="muted">{{ d.day_label }} (midnight to midnight) · made {{ d.generated }}</div>
+	<div class="muted">{{ d.day_label }} ({{ d.hours_label }}) · made {{ d.generated }}</div>
 
 	<h2>{{ _("Day total") }}</h2>
 	<table class="cards">
