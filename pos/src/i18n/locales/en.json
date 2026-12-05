@@ -513,5 +513,18 @@
     "label": "Theme",
     "light": "Light",
     "dark": "Dark"
+  },
+  "complimentary": {
+    "button": "Complimentary",
+    "title": "Complimentary: {{invoice}}",
+    "description": "The business gives this bill ({{total}}) away. It closes without a sale, and what it used leaves stock at cost into the complimentary expense account.",
+    "reason_placeholder": "Who it's for and why (e.g. owner's guests, staff meal)",
+    "reason_required": "Give a reason for the complimentary bill.",
+    "approval_title": "Approve complimentary bill",
+    "confirm": "Make complimentary",
+    "done": "Bill made complimentary.",
+    "done_cost": "Bill made complimentary. Cost {{cost}} charged to the complimentary account.",
+    "stock_draft": "Bill made complimentary, but its stock wasn't taken out ({{reason}}). A manager must fix and submit the draft Stock Entry.",
+    "failed": "Couldn't make the bill complimentary"
   }
 }

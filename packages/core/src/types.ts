@@ -96,4 +96,6 @@ export interface ServerPOSCapabilities {
   canTakeOrders?: boolean;
   /** Printing an unpaid bill: waiters and managers, not cashiers. */
   canPrintBills?: boolean;
+  /** Splitting and merging bills: cashiers and managers, not supervisors or waiters. */
+  canSplitMergeBills?: boolean;
 }

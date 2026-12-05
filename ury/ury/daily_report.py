@@ -1,10 +1,11 @@
-"""The end-of-day report: emailed after midnight with a PDF of the day.
+"""The end-of-day report: emailed once the day is over, with a PDF of the day.
 
 Set up per branch in URY Report Settings (Daily Email Report tab): turn it
 on and list who gets it. An hourly job sends each branch's report once the
 day is over (at 12 AM, or at the next run if the server missed it).
 
-The day is the calendar day, midnight to midnight. The report shows:
+The day is the restaurant's day (ury.ury.business_day): 3 AM to 3 AM when
+the day starts at 3, otherwise midnight to midnight. The report shows:
 sales per waiter, the day's totals, money received per mode of payment,
 purchases (supplier invoices and goods received), orders still unpaid per
 waiter, and what each cashier session collected per mode of payment.
@@ -27,13 +28,13 @@ LAST_SENT = "daily_report_last_sent"
 
 
 def send_due_reports():
-	"""Hourly: send yesterday's report for each branch that hasn't had it."""
-	yesterday = add_days(getdate(now_datetime()), -1)
+	"""Hourly: send the day that just ended for each branch that hasn't had it."""
 	if not frappe.get_meta("URY Report Settings").has_field(ENABLED):
 		return
 	for settings in frappe.get_all(
-		"URY Report Settings", filters={ENABLED: 1}, fields=["name", LAST_SENT]
+		"URY Report Settings", filters={ENABLED: 1}, fields=["name", "branch", LAST_SENT]
 	):
+		yesterday = _last_finished_day(settings.branch)
 		if settings.get(LAST_SENT) and getdate(settings.get(LAST_SENT)) >= yesterday:
 			continue
 		try:
@@ -42,6 +43,13 @@ def send_due_reports():
 		except Exception:
 			frappe.db.rollback()
 			frappe.log_error(title=f"Daily report for {settings.name} not sent", message=frappe.get_traceback())
+
+
+def _last_finished_day(branch):
+	"""The business day that ended most recently (yesterday's, once today's has started)."""
+	from ury.ury import business_day
+
+	return add_days(business_day.date_of(now_datetime(), branch), -1)
 
 
 def recipients(text):
@@ -82,7 +90,7 @@ def _require_report_access():
 def send_now(settings, day=None, to=None):
 	"""Send a day's report now (yesterday by default), from URY Report Settings."""
 	_require_report_access()
-	day = getdate(day) if day else add_days(getdate(now_datetime()), -1)
+	day = getdate(day) if day else _last_finished_day(frappe.db.get_value("URY Report Settings", settings, "branch"))
 	return send(settings, day, recipients(to) if to else None)
 
 
@@ -90,7 +98,7 @@ def send_now(settings, day=None, to=None):
 def download(settings, day=None):
 	"""The report PDF for a day (yesterday by default)."""
 	_require_report_access()
-	day = getdate(day) if day else add_days(getdate(now_datetime()), -1)
+	day = getdate(day) if day else _last_finished_day(frappe.db.get_value("URY Report Settings", settings, "branch"))
 	data = build(frappe.db.get_value("URY Report Settings", settings, "branch"), day)
 	frappe.local.response.filename = f"Day report {data.branch} {data.day}.pdf"
 	frappe.local.response.filecontent = get_pdf(render(data), {"page-size": "A4"})
@@ -101,9 +109,10 @@ def download(settings, day=None):
 
 
 def build(branch, day):
+	from ury.ury import business_day
+
 	day = getdate(day)
-	start = get_datetime(f"{day} 00:00:00")
-	end = add_days(start, 1)
+	start, end = business_day.bounds(branch, day)
 	company = frappe.db.get_value("POS Profile", {"branch": branch, "disabled": 0}, "company") or frappe.db.get_value(
 		"POS Profile", {"branch": branch}, "company"
 	)
@@ -114,9 +123,11 @@ def build(branch, day):
 		SELECT name, waiter, owner, grand_total, net_total, total_taxes_and_charges, discount_amount,
 			change_amount, no_of_pax, is_return
 		FROM `tabPOS Invoice`
-		WHERE docstatus = 1 AND branch = %(branch)s AND posting_date = %(day)s
+		WHERE docstatus = 1 AND branch = %(branch)s
+			AND TIMESTAMP(posting_date, posting_time) >= %(start)s
+			AND TIMESTAMP(posting_date, posting_time) < %(end)s
 		""",
-		{"branch": branch, "day": day},
+		{"branch": branch, "start": start, "end": end},
 		as_dict=True,
 	)
 	sales = [i for i in invoices if not i.is_return]
@@ -143,6 +154,9 @@ def build(branch, day):
 		currency=currency,
 		day=str(day),
 		day_label=f"{day:%A}, {day.day} {day:%B %Y}",
+		hours_label=(
+			f"{start:%H:%M} to {end:%H:%M} next day" if start.hour else "midnight to midnight"
+		),
 		generated=format_datetime(now_datetime(), "d MMM yyyy, HH:mm"),
 		totals=totals,
 		waiters=waiter_sales(branch, start, end),
@@ -151,6 +165,7 @@ def build(branch, day):
 		purchase_invoices=_purchases("Purchase Invoice", company, branch, day),
 		purchase_receipts=_purchases("Purchase Receipt", company, branch, day),
 		open_orders=_open_orders(branch, end),
+		complimentary=complimentary_for_day(branch, start, end),
 		sessions=[s for s in sessions if s.bills],
 		empty_sessions=len([s for s in sessions if not s.bills]),
 	)
@@ -281,6 +296,12 @@ def _sessions(branch, start, end):
 			)
 		)
 	return sessions
+
+
+def complimentary_for_day(branch, start, end):
+	from ury.ury import complimentary
+
+	return complimentary.for_day(branch, start, end)
 
 
 def _name(user):

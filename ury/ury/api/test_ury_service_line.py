@@ -9,6 +9,41 @@ from ury.ury.api.ury_service_line import (
 
 
 class TestGetServiceLine(FrappeTestCase):
+    """The tables' rows below give when each was seated (seated_since reads
+    the unpaid bills in real life)."""
+
+    def setUp(self):
+        from ury.ury.api import ury_service_line
+
+        def from_rows(branch=None):
+            rows = ury_service_line.frappe.get_all.return_value or []
+            return {
+                r.name: frappe._dict(creation=r.latest_invoice_time, invoice=None)
+                for r in rows
+                if isinstance(r, dict) and r.get("latest_invoice_time")
+            }
+
+        patcher = patch("ury.ury.api.ury_service_line.seated_since", side_effect=from_rows)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    @patch("ury.ury.api.ury_service_line.frappe.cache")
+    @patch("ury.ury.api.ury_service_line.frappe.db.sql")
+    @patch("ury.ury.api.ury_service_line.frappe.get_all")
+    @patch("ury.ury.api.ury_service_line.get_datetime")
+    def test_table_seated_yesterday_evening_counts_from_yesterday(self, mock_get_datetime, mock_get_all, mock_sql, mock_cache_obj):
+        # 9 PM yesterday, seen at 9 AM: 12 hours, not -720 minutes.
+        mock_cache_obj.return_value.get_value.return_value = None
+        mock_get_datetime.side_effect = lambda *args: datetime(2026, 12, 4, 9, 0, 0) if not args else args[0]
+        mock_get_all.return_value = [
+            frappe._dict({"name": "MD-33", "occupied": 1, "latest_invoice_time": datetime(2026, 12, 3, 21, 0, 0), "is_take_away": 0})
+        ]
+        mock_sql.return_value = []
+
+        result = get_service_line(branch="URY Branch")
+
+        self.assertEqual(result[0]["minutes"], 720)
+        self.assertEqual(result[0]["stage"], "over")
 
     @patch("ury.ury.api.ury_service_line.frappe.cache")
     def test_cache_hit_returns_immediately(self, mock_cache_obj):
@@ -198,6 +233,18 @@ class TestGetServiceLine(FrappeTestCase):
 
 
 class TestGetRunningLow(FrappeTestCase):
+    """A fixed business day: these tests mock the database the day's hours come from."""
+
+    def setUp(self):
+        from datetime import datetime as _dt
+
+        patcher = patch(
+            "ury.ury.business_day.bounds",
+            return_value=(_dt(2026, 8, 19, 0, 0), _dt(2026, 8, 20, 0, 0)),
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
 
     @patch("ury.ury.api.ury_service_line.frappe.cache")
     def test_cache_hit_returns_immediately(self, mock_cache_obj):
@@ -352,3 +399,30 @@ class TestGetRunningLow(FrappeTestCase):
         first_item = result[0]
         self.assertEqual(first_item["item_code"], "ITEM3")
         self.assertEqual(first_item["remaining"], 100)
+
+
+class TestSeatedSince(FrappeTestCase):
+    """On the test site's unpaid bills: each table counts from its oldest one, with its date."""
+
+    def test_oldest_unpaid_bill_per_table(self):
+        from frappe.utils import get_datetime
+
+        from ury.ury.api.ury_service_line import seated_since
+
+        bills = frappe.get_all(
+            "POS Invoice",
+            filters={"docstatus": 0, "restaurant_table": ["is", "set"]},
+            fields=["restaurant_table", "creation"],
+            limit_page_length=0,
+        )
+        if not bills:
+            self.skipTest("no unpaid table bills on this site")
+        since = seated_since()
+        oldest = {}
+        for bill in bills:
+            created = get_datetime(bill.creation)
+            if bill.restaurant_table not in oldest or created < oldest[bill.restaurant_table]:
+                oldest[bill.restaurant_table] = created
+        for table, created in oldest.items():
+            self.assertLessEqual(since[table].creation, created, table)
+            self.assertIsNotNone(since[table].creation.date(), table)
