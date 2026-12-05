@@ -553,6 +553,9 @@ def getPosInvoice(status, limit, limit_start):
     updatedlist = []
     limit = int(limit)+1
     limit_start = int(limit_start)
+    # Pending: every unpaid bill, printed or not (the POS shows which are
+    # printed; only a printed bill can be paid). "Unbilled" (printed only)
+    # is kept for older screens.
     if status == "Draft":
         invoices = frappe.db.sql(
             """
@@ -566,7 +569,6 @@ def getPosInvoice(status, limit, limit_start):
                 additional_discount_percentage, discount_amount
             FROM `tabPOS Invoice` 
             WHERE branch = %s AND status = %s AND (%s IS NULL OR waiter = %s) 
-            AND invoice_printed = 0
             ORDER BY modified desc
             LIMIT %s OFFSET %s
             """,
@@ -677,10 +679,8 @@ def searchPosInvoice(query,status):
             "invoice_printed": 1
         })
     elif status == "Draft":
-        filters.update({
-            "status": "draft",
-            "invoice_printed": 0
-        })
+        # Pending: every unpaid bill, printed or not.
+        filters.update({"status": "draft"})
     pos_invoices = frappe.get_all(
         "POS Invoice",
         filters=filters,           
@@ -1135,16 +1135,19 @@ def get_open_pos_opening_entries(pos_profile):
 
 @frappe.whitelist()
 def validate_pos_close(pos_profile):
-    # ERPNext v16 rejects every invoice while the profile's open POS Opening
-    # Entry started before today, so such a session must be closed first
-    # whatever the daily-close setting says.
+    # Orders are refused while the open session started before today's
+    # business day (3 AM when the day starts at 3, ury.ury.business_day), so
+    # such a session must be closed first whatever the daily-close setting says.
+    from ury.ury import business_day
+
+    day_start, _day_end = business_day.bounds(business_day.branch_of_profile(pos_profile))
     outdated_opening = frappe.db.exists(
         "POS Opening Entry",
         {
             "pos_profile": pos_profile,
             "status": "Open",
             "docstatus": 1,
-            "period_start_date": ["<", frappe.utils.today()],
+            "period_start_date": ["<", day_start],
         },
     )
     if outdated_opening:
@@ -1728,10 +1731,10 @@ def merge_bills(primary_invoice, secondary_invoice):
         primary_doc = frappe.get_doc("POS Invoice", primary_invoice)
         secondary_doc = frappe.get_doc("POS Invoice", secondary_invoice)
 
-        # Merging bills is for cashiers and above, never waiters.
+        # Merging bills: cashiers and managers, not supervisors or waiters.
         from ury.ury import roles as ury_roles
 
-        ury_roles.require_table_management(primary_doc.pos_profile or None)
+        ury_roles.require_bill_split_merge()
 
         # Authorization: caller must have write permission on both invoices
         if not frappe.has_permission("POS Invoice", "write", doc=primary_doc):

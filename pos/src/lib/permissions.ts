@@ -23,6 +23,14 @@ export function canMergeTables(profile: PosProfileCombined | null | undefined): 
   return caps.canMergeTables ?? caps.canTransferCaptain;
 }
 
+/** Splitting and merging bills: cashiers and managers, not supervisors or waiters.
+ *  Older servers without the flag: whoever may merge tables. */
+export function canSplitMergeBills(profile: PosProfileCombined | null | undefined): boolean {
+  const caps = profile?.capabilities;
+  if (!caps) return false;
+  return caps.canSplitMergeBills ?? canMergeTables(profile);
+}
+
 /** The menu and taking or changing orders: waiters and managers, not cashiers.
  *  Unknown until the profile loads; older servers without the flag: yes. */
 export function canTakeOrders(profile: PosProfileCombined | null | undefined): boolean {

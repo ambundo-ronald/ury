@@ -75,6 +75,8 @@ export interface PosProfileCombined extends PosProfileFull {
   print_receipt_on_order_complete?: number;
   /** One order at a time on each POS screen: no tabs above the cart. */
   custom_hide_order_tabs?: number;
+  /** Expense account for bills given away; set = the cashier's Complimentary button. */
+  custom_complimentary_account?: string | null;
   // Add limited fields that don't exist in full profile
   waiter: string;
   cashier: string;

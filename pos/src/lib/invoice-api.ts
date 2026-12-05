@@ -181,7 +181,7 @@ export function getOrdersTabForInvoice(
     if (options?.viewAllStatus === 1) return 'Paid';
     return 'Recently Paid';
   }
-  if (inv.invoice_printed === 1) return 'Unbilled';
+  // Printed or not, an unpaid bill is Pending.
   return 'Draft';
 }
 
