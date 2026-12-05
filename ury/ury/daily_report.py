@@ -165,6 +165,7 @@ def build(branch, day):
 		purchase_invoices=_purchases("Purchase Invoice", company, branch, day),
 		purchase_receipts=_purchases("Purchase Receipt", company, branch, day),
 		open_orders=_open_orders(branch, end),
+		complimentary=complimentary_for_day(branch, start, end),
 		sessions=[s for s in sessions if s.bills],
 		empty_sessions=len([s for s in sessions if not s.bills]),
 	)
@@ -295,6 +296,12 @@ def _sessions(branch, start, end):
 			)
 		)
 	return sessions
+
+
+def complimentary_for_day(branch, start, end):
+	from ury.ury import complimentary
+
+	return complimentary.for_day(branch, start, end)
 
 
 def _name(user):

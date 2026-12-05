@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef } from 'react';
-import { Clock, User, UserCheck, Receipt, Printer, Pencil, X, GitBranch, GitMerge } from 'lucide-react';
+import { Clock, User, UserCheck, Receipt, Printer, Pencil, X, GitBranch, GitMerge, Gift } from 'lucide-react';
 import { Badge, Button, Card, CardContent } from '@ury/ui';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@ury/ui';
 import { showToast } from '@ury/ui';
@@ -90,6 +90,10 @@ export default function Orders() {
   const [cancelDialogOpen, setCancelDialogOpen] = React.useState(false);
   const [cancelReason, setCancelReason] = React.useState('');
   const [cancelLoading, setCancelLoading] = React.useState(false);
+  // Complimentary: the business gives the bill away; its cost goes to an expense account.
+  const [compOpen, setCompOpen] = React.useState(false);
+  const [compReason, setCompReason] = React.useState('');
+  const [compLoading, setCompLoading] = React.useState(false);
   const [editLoading, setEditLoading] = React.useState(false);
   const [showPaymentDialog, setShowPaymentDialog] = React.useState(false);
   const [showSplitDialog, setShowSplitDialog] = React.useState(false);
@@ -198,6 +202,54 @@ export default function Orders() {
         return 'default';
     }
   };
+
+  const canMakeComplimentary =
+    !!selectedOrder &&
+    !!posStore.posProfile?.custom_complimentary_account &&
+    canSettlePayment(posStore.posProfile) &&
+    isOrderEditable(selectedOrder.status) &&
+    !isPaidOrder(selectedOrder) &&
+    !isMergedBill(selectedOrder);
+
+  async function handleComplimentary() {
+    if (!selectedOrder) return;
+    if (!compReason.trim()) {
+      showToast.error(t('complimentary.reason_required'));
+      return;
+    }
+    setCompLoading(true);
+    try {
+      // A cashier needs a manager's PIN; a manager does it directly.
+      const done = await withApproval(
+        (approval) =>
+          call.post('ury.ury.complimentary.make_complimentary', {
+            invoice: selectedOrder.name,
+            reason: compReason,
+            approval_pin: approval?.pin,
+          }),
+        { title: t('complimentary.approval_title') }
+      );
+      if (done === undefined) return;
+      const result = (done as { message?: { draft?: boolean; problem?: string; cost?: number | null } })?.message;
+      if (result?.draft) {
+        showToast.error(t('complimentary.stock_draft', { reason: result.problem || '' }));
+      } else {
+        showToast.success(
+          result?.cost != null
+            ? t('complimentary.done_cost', { cost: formatCurrency(result.cost) })
+            : t('complimentary.done')
+        );
+      }
+      setCompOpen(false);
+      setCompReason('');
+      clearSelectedOrder();
+      fetchOrders();
+    } catch (err) {
+      showToast.error(parseFrappeError(err, t('complimentary.failed')));
+    } finally {
+      setCompLoading(false);
+    }
+  }
 
   async function handleCancelOrder() {
     if (!selectedOrder) return;
@@ -657,6 +709,17 @@ export default function Orders() {
                           {editLoading && <span className="ms-2 text-xs">{t('common.loading')}</span>}
                         </button>
                       )}
+                      {canMakeComplimentary && (
+                        <button
+                          type="button"
+                          className="inline-flex items-center justify-center rounded-md p-2 bg-gray-100 hover:bg-gray-200 text-purple-700 focus:outline-none focus:ring-2 focus:ring-purple-500"
+                          aria-label={t('complimentary.button')}
+                          title={t('complimentary.button')}
+                          onClick={() => setCompOpen(true)}
+                        >
+                          <Gift className="w-4 h-4" />
+                        </button>
+                      )}
                       {canCancelInvoice && (
                         <button
                           type="button"
@@ -704,6 +767,34 @@ export default function Orders() {
                 </div>
               )}
             </div>
+            {/* Complimentary Dialog */}
+            <Dialog open={compOpen} onOpenChange={(open) => !compLoading && setCompOpen(open)}>
+              <DialogContent>
+                <DialogHeader>
+                  <DialogTitle>{t('complimentary.title', { invoice: selectedOrder.name })}</DialogTitle>
+                  <DialogDescription>
+                    {t('complimentary.description', { total: formatCurrency(selectedOrder.rounded_total) })}
+                  </DialogDescription>
+                </DialogHeader>
+                <div className="px-6 mb-3">
+                  <Textarea
+                    placeholder={t('complimentary.reason_placeholder')}
+                    value={compReason}
+                    onChange={(e) => setCompReason(e.target.value)}
+                    disabled={compLoading}
+                    autoFocus
+                  />
+                </div>
+                <DialogFooter>
+                  <Button variant="outline" onClick={() => setCompOpen(false)} disabled={compLoading}>
+                    {t('common.cancel')}
+                  </Button>
+                  <Button onClick={handleComplimentary} disabled={compLoading || !compReason.trim()}>
+                    {compLoading ? t('common.loading') : t('complimentary.confirm')}
+                  </Button>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
             {/* Cancel Order Dialog */}
             <Dialog open={cancelDialogOpen} onOpenChange={setCancelDialogOpen}>
               <DialogContent>
