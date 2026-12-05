@@ -174,7 +174,9 @@ before_uninstall = "ury.uninstall.uninstall"
 # 	"ToDo": "custom_app.overrides.CustomToDo"
 # }
 override_doctype_class = {
-    "Network Printer Settings": "ury.ury.printing.network_printer.URYNetworkPrinterSettings"
+    "Network Printer Settings": "ury.ury.printing.network_printer.URYNetworkPrinterSettings",
+    # A till opened in the evening keeps working past midnight until the day ends (business_day).
+    "POS Invoice": "ury.ury.overrides.pos_invoice.URYPOSInvoice",
 }
 
 # Document Events
