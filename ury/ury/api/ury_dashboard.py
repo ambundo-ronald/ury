@@ -94,7 +94,7 @@ def get_needs_attention(branch=None):
 	items = []
 
 	threshold = add_to_date(get_datetime(), minutes=-15)
-	shift_start = today()
+	shift_start, _end = _business_day_bounds(branch)
 	pending = frappe.db.sql(
 		"""SELECT name, creation FROM `tabPOS Invoice`
 		   WHERE docstatus = 0 AND creation < %(threshold)s AND creation >= %(shift_start)s""" +
@@ -142,7 +142,8 @@ def get_needs_attention(branch=None):
 
 	stale_sessions = frappe.get_all(
 		"POS Opening Entry",
-		filters={"status": "Open", "docstatus": 1, "posting_date": ["<", today()]},
+		# Opened before today's business day began (after 3 AM when the day starts at 3).
+		filters={"status": "Open", "docstatus": 1, "period_start_date": ["<", shift_start]},
 		fields=["name"],
 	)
 	if stale_sessions:
@@ -158,20 +159,10 @@ def get_needs_attention(branch=None):
 
 
 def _business_day_bounds(branch):
-	rs_hours = frappe.db.get_value("URY Report Settings", {"branch": branch}, "hours") if branch else None
-	now = get_datetime()
-	if rs_hours:
-		cutoff_today = get_datetime(f"{today()} {str(rs_hours).zfill(2)}:00:00")
-		if now < cutoff_today:
-			start = add_to_date(cutoff_today, days=-1)
-			end = cutoff_today
-		else:
-			start = cutoff_today
-			end = add_to_date(cutoff_today, days=1)
-	else:
-		start = get_datetime(f"{today()} 00:00:00")
-		end = add_to_date(start, days=1)
-	return start, end
+	"""Today's business day: 3 AM to 3 AM when the day starts at 3 (ury.ury.business_day)."""
+	from ury.ury import business_day
+
+	return business_day.bounds(branch)
 
 
 @frappe.whitelist(methods=["GET"])

@@ -1135,16 +1135,19 @@ def get_open_pos_opening_entries(pos_profile):
 
 @frappe.whitelist()
 def validate_pos_close(pos_profile):
-    # ERPNext v16 rejects every invoice while the profile's open POS Opening
-    # Entry started before today, so such a session must be closed first
-    # whatever the daily-close setting says.
+    # Orders are refused while the open session started before today's
+    # business day (3 AM when the day starts at 3, ury.ury.business_day), so
+    # such a session must be closed first whatever the daily-close setting says.
+    from ury.ury import business_day
+
+    day_start, _day_end = business_day.bounds(business_day.branch_of_profile(pos_profile))
     outdated_opening = frappe.db.exists(
         "POS Opening Entry",
         {
             "pos_profile": pos_profile,
             "status": "Open",
             "docstatus": 1,
-            "period_start_date": ["<", frappe.utils.today()],
+            "period_start_date": ["<", day_start],
         },
     )
     if outdated_opening:

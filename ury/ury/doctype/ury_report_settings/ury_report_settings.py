@@ -26,6 +26,8 @@ class URYReportSettings(Document):
 			frappe.throw(frappe._("Not an email address: {0}").format(", ".join(wrong)))
 		if not valid:
 			frappe.throw(frappe._("Add at least one email address to send the day report to."))
-		# Just turned on: the first report is for today, sent after midnight.
+		# Just turned on: the first report is for today, sent once today is over.
 		if not self.daily_report_last_sent:
-			self.daily_report_last_sent = add_days(getdate(now_datetime()), -1)
+			from ury.ury.daily_report import _last_finished_day
+
+			self.daily_report_last_sent = _last_finished_day(self.branch)
