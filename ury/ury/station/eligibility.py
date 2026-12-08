@@ -42,15 +42,20 @@ def pos_profile_of(user: str, branch: str | None = None) -> str | None:
 
 
 def open_pos_session(pos_profile: str) -> str | None:
-	"""Today's open POS session. ERPNext refuses orders against a session
-	opened on an earlier day, so that one does not count as open."""
+	"""Today's open POS session. Orders are refused against a session opened
+	before today's business day, so that one does not count as open. The
+	business day may start after midnight (3 AM, ury.ury.business_day): at
+	1 AM the evening's session is still today's."""
+	from ury.ury import business_day
+
+	day_start, _day_end = business_day.bounds(business_day.branch_of_profile(pos_profile))
 	return frappe.db.get_value(
 		"POS Opening Entry",
 		{
 			"pos_profile": pos_profile,
 			"status": "Open",
 			"docstatus": 1,
-			"period_start_date": [">=", frappe.utils.today()],
+			"period_start_date": [">=", day_start],
 		},
 		"name",
 	)
