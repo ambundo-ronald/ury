@@ -173,13 +173,26 @@ def is_cashier_only(user=None) -> bool:
 BILL_SPLIT_MERGE_ROLES = {"URY Cashier", "URY Manager", "URY Admin", "System Manager"}
 
 
-def can_split_merge_bills(user=None) -> bool:
+SUPERVISORS_SPLIT_MERGE = "custom_supervisors_split_merge_bills"
+
+
+def can_split_merge_bills(user=None, pos_profile=None) -> bool:
+	"""Cashiers and managers; supervisors too when the POS Profile allows it."""
 	user = user or frappe.session.user
-	return user == "Administrator" or bool(BILL_SPLIT_MERGE_ROLES & _roles(None, user))
+	if user == "Administrator":
+		return True
+	user_roles = _roles(None, user)
+	if BILL_SPLIT_MERGE_ROLES & user_roles:
+		return True
+	if SUPERVISOR_ROLE in user_roles and pos_profile:
+		if isinstance(pos_profile, str):
+			return bool(frappe.db.get_value("POS Profile", pos_profile, SUPERVISORS_SPLIT_MERGE))
+		return bool(pos_profile.get(SUPERVISORS_SPLIT_MERGE))
+	return False
 
 
-def require_bill_split_merge():
-	if not can_split_merge_bills():
+def require_bill_split_merge(pos_profile=None):
+	if not can_split_merge_bills(pos_profile=pos_profile):
 		frappe.throw(frappe._("Only a cashier or manager can split or merge bills."), frappe.PermissionError)
 
 
@@ -255,5 +268,5 @@ def pos_capabilities(pos_profile=None, user=None) -> dict:
 		"canAddToOtherTables": waiter_credit.can_add_to_others(pos_profile, user),
 		"canTakeOrders": user_level != CASHIER,
 		"canPrintBills": user_level != CASHIER,
-		"canSplitMergeBills": can_split_merge_bills(user),
+		"canSplitMergeBills": can_split_merge_bills(user, pos_profile),
 	}

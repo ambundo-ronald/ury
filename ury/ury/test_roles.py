@@ -428,6 +428,25 @@ class TestSplitMergeBillsCashiersAndManagers(RolesTestCase):
 			frappe.set_user(make_user(name, role))
 			with patch("ury.ury_pos.api.frappe.get_doc", return_value=MagicMock(pos_profile=None)):
 				self.assertRaises(frappe.PermissionError, merge_bills, "A", "B")
-			self.assertRaises(frappe.PermissionError, split_bill, "A", [{"name": "x", "qty": 1}])
+			with patch("ury.ury.doctype.ury_order.ury_order.frappe.get_doc", return_value=MagicMock(pos_profile=None)):
+				self.assertRaises(frappe.PermissionError, split_bill, "A", [{"name": "x", "qty": 1}])
 		frappe.set_user(make_user("cashier.sn", "URY Cashier"))
 		roles.require_bill_split_merge()
+
+
+class TestSupervisorsSplitMergeSetting(RolesTestCase):
+	"""POS Profile "Supervisors Can Split and Merge Bills": off by default."""
+
+	def test_the_setting_lets_supervisors_in(self):
+		supervisor = make_user("supervisor.set", "URY Supervisor")
+		off = frappe._dict({roles.SUPERVISORS_SPLIT_MERGE: 0})
+		on = frappe._dict({roles.SUPERVISORS_SPLIT_MERGE: 1})
+		self.assertFalse(roles.can_split_merge_bills(supervisor, off))
+		self.assertTrue(roles.can_split_merge_bills(supervisor, on))
+		self.assertTrue(roles.pos_capabilities(on, user=supervisor)["canSplitMergeBills"])
+		self.assertFalse(roles.pos_capabilities(off, user=supervisor)["canSplitMergeBills"])
+		# Waiters never, whatever the setting.
+		self.assertFalse(roles.can_split_merge_bills(make_user("waiter.set", "URY Captain"), on))
+		frappe.set_user(supervisor)
+		roles.require_bill_split_merge(on)
+		self.assertRaises(frappe.PermissionError, roles.require_bill_split_merge, off)
