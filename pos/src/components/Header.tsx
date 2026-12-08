@@ -113,8 +113,14 @@ const Header = () => {
   };
 
   const handleClearCache = () => {
-    // Clear all local storage
+    // Clear all local storage, except this screen's station set-up (its code
+    // and activation key): wiping those made the station ask for a manager's
+    // activation code again.
+    const keep = ['ury_station_code', 'ury_station_token']
+      .map((key) => [key, localStorage.getItem(key)] as const)
+      .filter(([, value]) => value !== null);
     localStorage.clear();
+    keep.forEach(([key, value]) => localStorage.setItem(key, value as string));
     // Clear all session storage
     sessionStorage.clear();
     // Reload the page

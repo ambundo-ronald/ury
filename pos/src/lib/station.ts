@@ -1,3 +1,5 @@
+import { logout } from '@ury/core';
+
 // Station sign-in: a shared POS screen where each waiter signs in with a PIN
 // at /station. The backend lives in ury/ury/station.
 
@@ -44,4 +46,19 @@ export function clearTabCache(): void {
   } catch {
     // storage unavailable: nothing was cached
   }
+}
+
+/**
+ * A cashier closed their own shift: sign them out and show the sign-in
+ * page (the PIN page on a station screen), ready for the next cashier to
+ * open their own session.
+ */
+export async function signOutAfterShift(): Promise<void> {
+  try {
+    await logout();
+  } catch {
+    // Already signed out, or offline: the sign-in page sorts it out.
+  }
+  clearTabCache();
+  window.location.replace(signedOutUrl());
 }

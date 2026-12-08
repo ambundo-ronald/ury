@@ -561,12 +561,12 @@ def split_bill(source_invoice, items_to_move, customer=None):
     if isinstance(items_to_move, str):
         items_to_move = json.loads(items_to_move)
 
-    # Splitting bills: cashiers and managers, not supervisors or waiters.
+    source = frappe.get_doc("POS Invoice", source_invoice)
+
+    # Splitting bills: cashiers and managers (supervisors if the POS Profile allows), not waiters.
     from ury.ury import roles as ury_roles
 
-    ury_roles.require_bill_split_merge()
-
-    source = frappe.get_doc("POS Invoice", source_invoice)
+    ury_roles.require_bill_split_merge(source.pos_profile)
 
     if not frappe.has_permission("POS Invoice", "write", doc=source):
         frappe.throw(_("Not permitted to split this invoice."), frappe.PermissionError)

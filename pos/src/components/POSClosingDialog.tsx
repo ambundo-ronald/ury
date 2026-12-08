@@ -16,6 +16,7 @@ import { useRootStore } from '../store/root-store';
 import ClosingPaymentTable from './ClosingPaymentTable';
 import ChecklistGateDialog from './ChecklistGateDialog';
 import { getChecklist } from '../lib/checklist-api';
+import { signOutAfterShift } from '../lib/station';
 import {
   getOpenPosOpeningEntries,
   getSubCashierPosInvoices,
@@ -451,26 +452,33 @@ const POSClosingDialog = ({ open, onOpenChange, onClosingSubmitted }: POSClosing
           if (logStatus !== 'Complete') {
             setShowClosingChecklist(true);
           } else {
-            await onClosingSubmitted?.();
-            onOpenChange(false);
+            await finishClosing();
           }
         } catch (error) {
           console.error('Failed to check closing checklist status:', error);
           setShowClosingChecklist(true);
         }
       } else {
-        await onClosingSubmitted?.();
-        onOpenChange(false);
+        await finishClosing();
       }
     } finally {
       setClosedDoc(null);
     }
   };
 
-  const handleClosingChecklistComplete = async () => {
-    setShowClosingChecklist(false);
+  /** Closed: tell the parent; a cashier who closed their own shift is signed out
+   *  so the next cashier signs in and opens theirs. A manager closing someone
+   *  else's shift stays signed in. */
+  const finishClosing = async () => {
+    const ownShift = !!openingEntry && !!user && openingEntry.user === user.name;
     await onClosingSubmitted?.();
     onOpenChange(false);
+    if (ownShift) await signOutAfterShift();
+  };
+
+  const handleClosingChecklistComplete = async () => {
+    setShowClosingChecklist(false);
+    await finishClosing();
   };
 
   // Fix 5: the underlying POS Closing doc is already submitted by the time
@@ -479,8 +487,7 @@ const POSClosingDialog = ({ open, onOpenChange, onClosingSubmitted }: POSClosing
   // trapping them if they can't finish it right now.
   const handleSkipClosingChecklist = async () => {
     setShowClosingChecklist(false);
-    await onClosingSubmitted?.();
-    onOpenChange(false);
+    await finishClosing();
   };
 
   const hasRows = useMemo(() => rows.length > 0, [rows]);
