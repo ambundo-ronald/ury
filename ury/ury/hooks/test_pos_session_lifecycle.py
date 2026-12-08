@@ -124,3 +124,37 @@ class TestValidatePosClose(FrappeTestCase):
 	@patch("ury.ury_pos.api.frappe.db.exists", return_value=None)
 	def test_current_session_passes(self, _exists, _get_value):
 		self.assertEqual(api.validate_pos_close("P"), "Success")
+
+	def test_after_midnight_session_passes_with_daily_close(self):
+		"""Day starts at 3 AM, Daily POS Close on: at 1 AM a till opened at 00:30 is today's."""
+		from datetime import datetime
+
+		import frappe
+
+		from ury.ury import business_day
+
+		profile = frappe.db.get_value("POS Profile", {"disabled": 0}, "name")
+		if not profile:
+			self.skipTest("no POS Profile")
+		opening = frappe.db.get_value(
+			"POS Opening Entry", {"pos_profile": profile, "status": "Open", "docstatus": 1}, "name"
+		)
+		if opening:
+			self.skipTest("a till is open on this site")
+		frappe.db.set_value("POS Profile", profile, "custom_daily_pos_close", 1)
+		self.addCleanup(frappe.db.rollback)
+		entry = frappe.new_doc("POS Opening Entry")
+		entry.db_insert()
+		frappe.db.set_value(
+			"POS Opening Entry", entry.name,
+			{"pos_profile": profile, "status": "Open", "docstatus": 1,
+			 "period_start_date": datetime(2026, 12, 9, 0, 30), "posting_date": "2026-12-09"},
+		)
+		with patch.object(business_day, "start_hour", return_value=3), patch.object(
+			business_day, "now_datetime", return_value=datetime(2026, 12, 9, 1, 0)
+		):
+			self.assertEqual(api.validate_pos_close(profile), "Success")
+		with patch.object(business_day, "start_hour", return_value=3), patch.object(
+			business_day, "now_datetime", return_value=datetime(2026, 12, 9, 9, 0)
+		):
+			self.assertEqual(api.validate_pos_close(profile), "Failed")
