@@ -1153,33 +1153,10 @@ def validate_pos_close(pos_profile):
     if outdated_opening:
         return "Failed"
 
-    enable_unclosed_pos_check = frappe.db.get_value("POS Profile",pos_profile,"custom_daily_pos_close")
-
-    if enable_unclosed_pos_check:
-        current_datetime = frappe.utils.now_datetime()
-        start_of_day = current_datetime.replace(hour=5, minute=0, second=0, microsecond=0)
-        
-        if current_datetime > start_of_day:
-            previous_day = start_of_day - timedelta(days=1)
-            
-        else:
-            previous_day = start_of_day
-    
-        unclosed_pos_opening = frappe.db.exists(
-            "POS Opening Entry",
-            {
-                "posting_date": previous_day.date(),
-                "status": "Open",
-                "pos_profile": pos_profile,
-                "docstatus": 1
-            }
-        )
-    
-        if unclosed_pos_opening:
-            return "Failed"
-
-        return "Success"
-
+    # "Daily POS Close" (custom_daily_pos_close) asks that a session from an
+    # earlier day be closed first: that is the check above, by the business
+    # day. (It used a fixed 5 AM before, which flagged a session opened after
+    # midnight as yesterday's while the business day had not ended.)
     return "Success"
 
 
