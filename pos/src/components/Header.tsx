@@ -18,6 +18,7 @@ import { logout } from '@ury/core';
 import { clearTabCache, signedOutUrl } from '../lib/station';
 import { showToast } from '@ury/ui';
 import { ThemeToggle } from './ThemeToggle';
+import ProfileSwitcher from './ProfileSwitcher';
 
 const Header = () => {
   const [showUserMenu, setShowUserMenu] = useState(false);
@@ -144,6 +145,9 @@ const Header = () => {
               className="ury-logo h-10 w-auto"
             />
           </Link>
+          <div className="ms-3">
+            <ProfileSwitcher />
+          </div>
         </div>
 
         {/* Search Bar */}

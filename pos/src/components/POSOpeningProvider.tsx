@@ -13,6 +13,7 @@ import POSOpeningDialog from './POSOpeningDialog';
 import POSOpeningScreen from './POSOpeningScreen';
 import ChecklistGateDialog from './ChecklistGateDialog';
 import POSClosingDialog from './POSClosingDialog';
+import ProfileSwitcher from './ProfileSwitcher';
 import { t } from '../i18n';
 
 interface POSOpeningProviderProps {
@@ -227,6 +228,14 @@ const POSOpeningProvider = ({ children }: POSOpeningProviderProps) => {
     );
   }
 
+  // On the screens shown instead of the POS (open a till, a session
+  // elsewhere...), a supervisor or manager can still switch POS Profile.
+  const switcher = (
+    <div className="fixed start-4 top-4 z-[60]">
+      <ProfileSwitcher />
+    </div>
+  );
+
   if (showClosingDialog && posProfile) {
     return (
       <POSClosingDialog
@@ -241,6 +250,8 @@ const POSOpeningProvider = ({ children }: POSOpeningProviderProps) => {
 
   if (blockingState) {
     return (
+      <>
+      {switcher}
       <POSOpeningDialog
         state={blockingState}
         message={blockingMessage}
@@ -254,6 +265,7 @@ const POSOpeningProvider = ({ children }: POSOpeningProviderProps) => {
             : undefined
         }
       />
+      </>
     );
   }
 
@@ -273,10 +285,13 @@ const POSOpeningProvider = ({ children }: POSOpeningProviderProps) => {
 
   if (!existingEntry) {
     return (
-      <POSOpeningScreen
-        onSuccess={handleOpeningSuccess}
-        onError={handleScreenError}
-      />
+      <>
+        {switcher}
+        <POSOpeningScreen
+          onSuccess={handleOpeningSuccess}
+          onError={handleScreenError}
+        />
+      </>
     );
   }
 

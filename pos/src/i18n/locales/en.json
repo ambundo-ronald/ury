@@ -527,5 +527,10 @@
     "done_cost": "Bill made complimentary. Cost {{cost}} charged to the complimentary account.",
     "stock_draft": "Bill made complimentary, but its stock wasn't taken out ({{reason}}). A manager must fix and submit the draft Stock Entry.",
     "failed": "Couldn't make the bill complimentary"
+  },
+  "profile_switch": {
+    "title": "Switch POS profile",
+    "finish_orders": "Send or clear the open order first, then switch.",
+    "failed": "Could not switch POS profile."
   }
 }
