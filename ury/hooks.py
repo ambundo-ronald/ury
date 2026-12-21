@@ -462,6 +462,7 @@ fixtures = [
                     "POS Invoice-custom_print_count",
                     "POS Profile-custom_complimentary_account",
                     "POS Profile-custom_supervisors_split_merge_bills",
+                    "POS Profile-custom_allow_profile_switch",
                     "POS Invoice-custom_complimentary",
                     "POS Invoice-custom_complimentary_stock_entry",
                     "Printer Settings-kot_print_format_",

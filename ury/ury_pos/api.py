@@ -124,8 +124,34 @@ def getMenuCourses():
     courses = frappe.get_all("URY Menu Course", fields=["name", "icon"])
     return [{"name": d.name, "label": _(d.name), "icon": d.icon} for d in courses]
 
+def _active_profile():
+    from ury.ury import active_profile
+
+    return active_profile.active()
+
+
+def _rows_for_active_branch(rows):
+    """A user's URY User rows, only the picked profile's branch when one is picked."""
+    chosen = _active_profile()
+    if not chosen:
+        return rows
+    mine = [row for row in rows if row.get("branch") == chosen.branch]
+    if mine:
+        return mine
+    # Not set up in that branch's staff list: its rooms, so the POS can work there.
+    return [
+        frappe._dict(branch=chosen.branch, room=room)
+        for room in frappe.get_all("URY Room", filters={"branch": chosen.branch}, pluck="name", order_by="name")
+    ]
+
+
 @frappe.whitelist()
 def getBranch():
+    # A supervisor or manager on several POS Profiles works in the branch of
+    # the one picked in the POS header (ury.ury.active_profile).
+    chosen = _active_profile()
+    if chosen:
+        return chosen.branch
     user = frappe.session.user
     sql_query = """
         SELECT b.branch
@@ -170,8 +196,10 @@ def getBranchRoom():
         INNER JOIN `tabBranch` AS b ON a.parent = b.name
         WHERE a.user = %s
     """
-    branch_array = frappe.db.sql(sql_query, user, as_dict=True)
-    
+    branch_array = _rows_for_active_branch(frappe.db.sql(sql_query, user, as_dict=True))
+    if not branch_array:
+        frappe.throw("No room assigned to this user. Please contact your administrator.")
+
     branch_name = branch_array[0].get("branch")
     room_name = branch_array[0].get("room")
 
@@ -195,7 +223,7 @@ def getRoom():
         INNER JOIN `tabBranch` AS b ON a.parent = b.name
         WHERE a.user = %s
     """
-    branch_array = frappe.db.sql(sql_query, user, as_dict=True)
+    branch_array = _rows_for_active_branch(frappe.db.sql(sql_query, user, as_dict=True))
     
     if not branch_array:
         frappe.throw("No branch or room information found for the user. Please contact your administrator.")
@@ -797,7 +825,8 @@ def getPosProfile():
     printer = None
     cashier = None
     owner = None
-    posProfile = frappe.db.exists("POS Profile", {"branch": branchName})
+    chosen = _active_profile()
+    posProfile = chosen.name if chosen else frappe.db.exists("POS Profile", {"branch": branchName})
     pos_profiles = frappe.get_doc("POS Profile", posProfile)
     global_defaults = frappe.get_single('Global Defaults')
     disable_rounded_total = global_defaults.disable_rounded_total
@@ -1175,12 +1204,16 @@ def check_opening_entry(user):
     from ury.ury import roles
 
     entries = erpnext_check(user)
+    # Working in a picked POS Profile (ury.ury.active_profile): only its tills.
+    chosen = _active_profile() if user == frappe.session.user else None
+    if chosen:
+        entries = [entry for entry in entries if entry.get("pos_profile") == chosen.name]
     if entries or user != frappe.session.user:
         return entries
     if roles.level() == roles.CASHIER:
         return entries
 
-    profiles = frappe.get_all(
+    profiles = [chosen.name] if chosen else frappe.get_all(
         "POS Profile User", filters={"user": user, "parenttype": "POS Profile"}, pluck="parent"
     )
     if not profiles:

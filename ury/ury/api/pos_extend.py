@@ -28,7 +28,9 @@ def overrided_past_order_list(search_term, status, limit=20):
             INNER JOIN `tabBranch` AS b ON a.parent = b.name
             WHERE a.user = %s
         """
-        branch_array = frappe.db.sql(sql_query, user, as_dict=True)
+        from ury.ury_pos.api import _rows_for_active_branch
+
+        branch_array = _rows_for_active_branch(frappe.db.sql(sql_query, user, as_dict=True))
 
         if not branch_array:
             frappe.throw("User is not Associated with any Branch.Please refresh Page")

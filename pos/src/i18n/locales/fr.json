@@ -475,5 +475,10 @@
     "label": "Thème",
     "light": "Clair",
     "dark": "Sombre"
+  },
+  "profile_switch": {
+    "title": "Changer de profil PDV",
+    "finish_orders": "Envoyez ou videz la commande en cours avant de changer.",
+    "failed": "Impossible de changer de profil PDV."
   }
 }

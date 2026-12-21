@@ -37,11 +37,18 @@ const POLL_MS = 3000;
 // Safaricom gives the customer about a minute to enter the PIN.
 const GIVE_UP_MS = 120000;
 
-function minutesAgo(received: string) {
-  const minutes = Math.max(0, Math.round((Date.now() - new Date(received.replace(' ', 'T')).getTime()) / 60000));
-  if (minutes < 1) return t('mpesa.just_now');
-  if (minutes < 60) return t('mpesa.minutes_ago', { count: minutes });
-  return t('mpesa.hours_ago', { count: Math.round(minutes / 60) });
+/** When the payment came in, as a date and time ("21 Dec, 14:05"): easy to tell an old payment from a new one. */
+function receivedAt(received: string) {
+  const when = new Date(received.replace(' ', 'T'));
+  if (Number.isNaN(when.getTime())) return received;
+  return when.toLocaleString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    ...(when.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}),
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
 }
 
 const MpesaPanel = ({ posProfile, invoice, remaining, defaultPhone, canPrompt, selection, onChange, disabled }: MpesaPanelProps) => {
@@ -212,7 +219,7 @@ const MpesaPanel = ({ posProfile, invoice, remaining, defaultPhone, canPrompt, s
                       <span className="block text-sm font-medium text-gray-900 break-words">{payment.payer || payment.code}</span>
                       <span className="block text-xs text-gray-500">
                         {payment.code}
-                        {payment.phone && ` · ${payment.phone}`} · {minutesAgo(payment.received)}
+                        {payment.phone && ` · ${payment.phone}`} · {receivedAt(payment.received)}
                       </span>
                     </span>
                     <span
