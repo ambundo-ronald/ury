@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { X, Percent, Coins, Smartphone } from 'lucide-react';
+import { X, Percent, Coins, Smartphone, Check } from 'lucide-react';
 import { usePOSStore } from '../store/pos-store';
 import { printOrder } from '../lib/print';
 import { formatCurrency, call, parseFrappeError } from '@ury/core';
@@ -9,6 +9,9 @@ import { t } from '../i18n';
 import { getMpesaConfig, type MpesaConfig } from '../lib/mpesa-api';
 import MpesaPanel, { EMPTY_SELECTION, selectionTotal, type MpesaSelection } from './MpesaPanel';
 
+
+/** The option the cashier chose for an M-Pesa excess. */
+const CHOSEN = '!border-amber-600 !bg-amber-600 !text-white';
 
 interface PaymentDialogProps {
   onClose: () => void;
@@ -119,6 +122,8 @@ const PaymentDialog: React.FC<PaymentDialogProps> = ({
           amount,
           mpesa_c2b: chosen.received.map((p) => p.name),
           mpesa_requests: chosen.prompts.map((p) => p.name),
+          // Take only this amount and leave the rest on the payment for another bill.
+          mpesa_keep_balance: chosen.keepBalance === true,
         };
       }
       return { mode_of_payment: id, amount };
@@ -162,9 +167,34 @@ const PaymentDialog: React.FC<PaymentDialogProps> = ({
     return Math.max(0, finalTotal - others - selectionTotal(mpesaSelections[id] || EMPTY_SELECTION));
   };
 
+  /** What this M-Pesa mode has to cover: the total less every other method but the auto-filled cash. */
+  const mpesaDue = (id: string) => {
+    const others = Object.entries(paymentInputs)
+      .filter(([mode]) => mode !== id && mode !== DEFAULT_PAYMENT_MODE)
+      .reduce((sum, [, val]) => sum + (parseFloat(val) || 0), 0);
+    return Math.max(0, finalTotal - others);
+  };
+
+  /** Received M-Pesa payments chosen for more than the bill: the excess, else 0. */
+  const mpesaExcess = (id: string) => {
+    const selection = mpesaSelections[id];
+    if (!selection || selection.received.length === 0) return 0;
+    const excess = selectionTotal(selection) - mpesaDue(id);
+    return excess > 0.5 ? excess : 0;
+  };
+
+  // The cashier must say what happens to an M-Pesa excess before paying.
+  const mpesaChoicePending = paymentModes.some((mode: any) => {
+    const id = typeof mode === 'string' ? mode : mode.id;
+    return mpesaExcess(id) > 0 && mpesaSelections[id]?.keepBalance === undefined;
+  });
+
   const handleMpesaChange = (id: string, selection: MpesaSelection) => {
     setMpesaSelections((prev) => ({ ...prev, [id]: selection }));
-    const total = selectionTotal(selection);
+    const chosenTotal = selectionTotal(selection);
+    const due = mpesaDue(id);
+    // Keeping the balance: this bill takes only what it needs.
+    const total = selection.keepBalance && chosenTotal - due > 0.005 ? due : chosenTotal;
     setPaymentInputs((prev) => {
       const next: { [mode: string]: string } = { ...prev, [id]: total > 0 ? String(total) : '' };
       // Cash covers whatever M-Pesa does not.
@@ -309,6 +339,46 @@ const PaymentDialog: React.FC<PaymentDialogProps> = ({
                         </Button>
                       )}
                     </div>
+                    {mpesaMode && mpesaExcess(id) > 0 && (
+                      <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 space-y-2">
+                        <p className="text-sm font-medium text-amber-900">
+                          {t('mpesa.excess_question', {
+                            paid: formatCurrency(selectionTotal(mpesaSelections[id])),
+                            extra: formatCurrency(mpesaExcess(id)),
+                          })}
+                        </p>
+                        <div className="flex flex-wrap gap-2">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className={mpesaSelections[id]?.keepBalance === true ? CHOSEN : undefined}
+                            onClick={() => handleMpesaChange(id, { ...mpesaSelections[id], keepBalance: true })}
+                            disabled={isProcessing}
+                          >
+                            {mpesaSelections[id]?.keepBalance === true && <Check className="w-4 h-4 me-1" />}
+                            {t('mpesa.keep_balance', { extra: formatCurrency(mpesaExcess(id)) })}
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className={mpesaSelections[id]?.keepBalance === false ? CHOSEN : undefined}
+                            onClick={() => handleMpesaChange(id, { ...mpesaSelections[id], keepBalance: false })}
+                            disabled={isProcessing}
+                          >
+                            {mpesaSelections[id]?.keepBalance === false && <Check className="w-4 h-4 me-1" />}
+                            {t('mpesa.give_change', { extra: formatCurrency(mpesaExcess(id)) })}
+                          </Button>
+                        </div>
+                        {mpesaSelections[id]?.keepBalance === true && (
+                          <p className="text-xs text-amber-800">{t('mpesa.keep_balance_hint', { extra: formatCurrency(mpesaExcess(id)) })}</p>
+                        )}
+                        {mpesaSelections[id]?.keepBalance === false && (
+                          <p className="text-xs text-amber-800">{t('mpesa.give_change_hint', { extra: formatCurrency(mpesaExcess(id)) })}</p>
+                        )}
+                      </div>
+                    )}
                     {mpesaMode && mpesaOpen === id && (
                       <MpesaPanel
                         posProfile={posProfile}
@@ -401,7 +471,7 @@ const PaymentDialog: React.FC<PaymentDialogProps> = ({
           {/* Payment Button */}
           <Button
             onClick={handlePayment}
-            disabled={isProcessing || payments.length === 0 || isShort}
+            disabled={isProcessing || payments.length === 0 || isShort || mpesaChoicePending}
             variant={isProcessing || payments.length === 0 || isShort ? "secondary" : "default"}
             className="w-full"
           >

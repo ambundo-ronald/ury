@@ -1,0 +1,102 @@
+{
+ "actions": [],
+ "autoname": "hash",
+ "creation": "2026-12-24 18:00:00.000000",
+ "description": "How much of a received M-Pesa payment each bill used. A payment can be shared by several bills.",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "mpesa_payment",
+  "mpesa_code",
+  "received_amount",
+  "column_break_1",
+  "pos_invoice",
+  "pos_profile",
+  "amount"
+ ],
+ "fields": [
+  {
+   "fieldname": "mpesa_payment",
+   "fieldtype": "Data",
+   "label": "M-Pesa Payment",
+   "description": "Mpesa C2B Payment Register",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "mpesa_code",
+   "fieldtype": "Data",
+   "label": "M-Pesa Code",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "received_amount",
+   "fieldtype": "Currency",
+   "label": "Amount Received",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "pos_invoice",
+   "fieldtype": "Link",
+   "label": "POS Invoice",
+   "options": "POS Invoice",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "pos_profile",
+   "fieldtype": "Link",
+   "label": "POS Profile",
+   "options": "POS Profile",
+   "in_standard_filter": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "amount",
+   "fieldtype": "Currency",
+   "label": "Amount Used",
+   "in_list_view": 1,
+   "read_only": 1
+  }
+ ],
+ "in_create": 1,
+ "links": [],
+ "modified": "2026-12-24 18:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "URY",
+ "name": "URY Mpesa Allocation",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "role": "System Manager"
+  },
+  {
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "role": "Accounts Manager"
+  },
+  {
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "role": "URY Manager"
+  }
+ ],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 0
+}

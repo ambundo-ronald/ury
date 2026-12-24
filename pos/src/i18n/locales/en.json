@@ -534,7 +534,13 @@
     "no_answer": "No answer from M-Pesa yet. If the customer paid, check again; otherwise send a new prompt.",
     "send_failed": "Could not send the M-Pesa prompt.",
     "check_again": "Check again",
-    "remove": "Remove"
+    "remove": "Remove",
+    "left_of": "left of {{total}}",
+    "excess_question": "The customer sent {{paid}} by M-Pesa, {{extra}} more than this bill. What happens to the {{extra}}?",
+    "keep_balance": "Keep {{extra}} for another bill",
+    "give_change": "Give {{extra}} change",
+    "keep_balance_hint": "This bill takes only what it needs. {{extra}} stays on this M-Pesa payment and shows in the list for the next bill, at any till.",
+    "give_change_hint": "Hand the customer {{extra}} change. The M-Pesa payment is used up."
   },
   "view": {
     "label": "View",

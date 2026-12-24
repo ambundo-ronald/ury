@@ -182,6 +182,74 @@ class TestMpesaAtThePos(FrappeTestCase):
 
 	# STK prompts
 
+	# One payment shared by two bills
+
+	def _bill(self, name, profile=PROFILE):
+		return frappe._dict(self.invoice, name=name, pos_profile=profile)
+
+	def _left(self, name, search=""):
+		return {r["name"]: (r["amount"], r["total"]) for r in mpesa.search_received(PROFILE, search)}.get(name)
+
+	def test_a_bill_can_take_part_and_leave_the_rest_for_another_bill(self):
+		paid = self._received(500, "TKS500")
+		fast_food = [{"mode_of_payment": MPESA, "amount": 200, "mpesa_c2b": [paid], "mpesa_keep_balance": True}]
+		mpesa.claim_for_invoice(self._bill("FAST-FOOD-1", "Fast Food Profile"), fast_food)
+
+		self.assertEqual((fast_food[0]["amount"], fast_food[0]["reference_no"]), (200, "TKS500"))
+		self.assertEqual(frappe.db.get_value("Mpesa C2B Payment Register", paid, "docstatus"), 0)
+		self.assertEqual(self._left(paid), (300, 500))
+
+		dining = [{"mode_of_payment": MPESA, "amount": 300, "mpesa_c2b": [paid]}]
+		mpesa.claim_for_invoice(self._bill("DINING-1"), dining)
+		self.assertEqual(dining[0]["amount"], 300)
+		self.assertEqual(frappe.db.get_value("Mpesa C2B Payment Register", paid, ["docstatus", "pos_invoice"]), (1, "DINING-1"))
+		self.assertIsNone(self._left(paid))
+		uses = frappe.get_all("URY Mpesa Allocation", filters={"mpesa_payment": paid}, fields=["pos_invoice", "pos_profile", "amount"], order_by="creation")
+		self.assertEqual(
+			sorted((u.pos_invoice, u.pos_profile, u.amount) for u in uses),
+			[("DINING-1", PROFILE, 300), ("FAST-FOOD-1", "Fast Food Profile", 200)],
+		)
+
+	def test_giving_change_uses_the_whole_payment(self):
+		paid = self._received(500, "TKS500")
+		row = [{"mode_of_payment": MPESA, "amount": 500, "mpesa_c2b": [paid], "mpesa_keep_balance": False}]
+		mpesa.claim_for_invoice(self._bill("FAST-FOOD-1"), row)
+		self.assertEqual(row[0]["amount"], 500)
+		self.assertEqual(frappe.db.get_value("Mpesa C2B Payment Register", paid, "docstatus"), 1)
+		self.assertIsNone(self._left(paid))
+
+	def test_a_shared_payment_cannot_pay_more_than_is_left(self):
+		paid = self._received(500, "TKS500")
+		mpesa.claim_for_invoice(self._bill("A"), [{"mode_of_payment": MPESA, "amount": 200, "mpesa_c2b": [paid], "mpesa_keep_balance": True}])
+		with self.assertRaisesRegex(frappe.ValidationError, "does not match"):
+			mpesa.claim_for_invoice(self._bill("B"), [{"mode_of_payment": MPESA, "amount": 400, "mpesa_c2b": [paid], "mpesa_keep_balance": True}])
+
+	def test_what_is_left_stays_listed_and_is_found_by_its_amount(self):
+		paid = self._received(500, "TKS500", age_hours=10)
+		mpesa.claim_for_invoice(self._bill("A"), [{"mode_of_payment": MPESA, "amount": 200, "mpesa_c2b": [paid], "mpesa_keep_balance": True}])
+		# Older than the recent window, but has some left: still in the list.
+		self.assertEqual(self._left(paid), (300, 500))
+		self.assertEqual(self._left(paid, "300"), (300, 500))
+		self.assertEqual(self._left(paid, "500"), (300, 500))
+		self.assertIsNone(self._left(paid, "200"))
+
+	def test_keeping_the_balance_over_two_payments_uses_them_in_order(self):
+		first = self._received(300, "TKA300")
+		second = self._received(400, "TKB400")
+		row = [{"mode_of_payment": MPESA, "amount": 500, "mpesa_c2b": [first, second], "mpesa_keep_balance": True}]
+		mpesa.claim_for_invoice(self._bill("A"), row)
+		self.assertEqual((row[0]["amount"], row[0]["reference_no"]), (500, "TKA300, TKB400"))
+		self.assertEqual(frappe.db.get_value("Mpesa C2B Payment Register", first, "docstatus"), 1)
+		self.assertEqual(self._left(second), (200, 400))
+
+	def test_a_payment_the_bill_does_not_need_is_refused(self):
+		first = self._received(500, "TKA500")
+		second = self._received(100, "TKB100")
+		with self.assertRaisesRegex(frappe.ValidationError, "not needed"):
+			mpesa.claim_for_invoice(
+				self._bill("A"), [{"mode_of_payment": MPESA, "amount": 500, "mpesa_c2b": [first, second], "mpesa_keep_balance": True}]
+			)
+
 	def _express(self, status, amount=650, reference=None, code="TKS77"):
 		return frappe.get_doc(
 			{

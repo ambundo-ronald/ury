@@ -16,7 +16,10 @@ export interface ReceivedPayment {
   code: string;
   payer: string;
   phone: string;
+  /** What is left to use: less than total when another bill took a share. */
   amount: number;
+  /** What the customer sent. */
+  total: number;
   reference: string;
   received: string;
 }
