@@ -14,7 +14,13 @@ Mpesa Settings for the company, the cashier can:
 
 The chosen payments are only claimed when the bill is settled
 (`claim_for_invoice`, called from `make_invoice` in the same transaction),
-so a payment can never pay two bills and a failed settlement claims nothing.
+so a failed settlement claims nothing.
+
+A received payment bigger than the bill can either be used whole, the
+excess handed back as change, or shared: the bill takes only what it needs
+and the rest stays on the payment for another bill, at any till of the same
+business. Each use is a "URY Mpesa Allocation"; the payment is marked used
+(submitted) once nothing is left, so it can never pay more than it brought.
 Any Mode of Payment of type "Phone" in the POS Profile is treated as M-Pesa.
 Sites without the app see no change.
 """
@@ -29,9 +35,14 @@ APP = "frappe_mpsa_payments"
 C2B = "Mpesa C2B Payment Register"
 EXPRESS = "Mpesa Express Request"
 SETTINGS = "Mpesa Settings"
+ALLOCATION = "URY Mpesa Allocation"
+# Amounts closer than this are equal (M-Pesa is whole shillings).
+TOLERANCE = 0.005
 # Unused payments shown before the cashier types anything.
 RECENT_HOURS = 6
 MAX_RESULTS = 20
+# How far back a shared payment with some left is listed without a search.
+SHARED_DAYS = 30
 
 
 def installed() -> bool:
@@ -116,12 +127,14 @@ def get_config(pos_profile):
 
 @frappe.whitelist()
 def search_received(pos_profile, search=None):
-	"""Unused M-Pesa payments received on this company's Paybill/Till.
+	"""Unused M-Pesa payments received on this company's Paybill/Till, each
+	with what is left on it: a payment another bill took a share of shows
+	only the rest.
 
-	With no search text: those from the last few hours, newest first. With
-	text (3 characters or more): matching name, phone, M-Pesa code or account
-	reference, any age. A number of any length (e.g. "850" or "1,500") also
-	matches the amount exactly."""
+	With no search text: those from the last few hours, and any with a share
+	left, newest first. With text (3 characters or more): matching name,
+	phone, M-Pesa code or account reference, any age. A number of any length
+	(e.g. "850" or "1,500") also matches the amount received or left."""
 	profile = _require_cashier(pos_profile)
 	if not installed():
 		return []
@@ -129,9 +142,10 @@ def search_received(pos_profile, search=None):
 	if not codes:
 		return []
 
+	fields = ["name", "transid", "full_name", "msisdn", "transamount", "billrefnumber", "creation"]
 	filters = {"docstatus": 0, "businessshortcode": ["in", codes]}
 	search = (search or "").strip()
-	or_filters = None
+	amount = None
 	if search:
 		amount = _as_amount(search)
 		if len(search) < 3 and amount is None:
@@ -145,29 +159,76 @@ def search_received(pos_profile, search=None):
 		]
 		if amount is not None:
 			or_filters.append([C2B, "transamount", "=", amount])
+		rows = frappe.get_all(C2B, filters=filters, or_filters=or_filters, fields=fields, order_by="creation desc", limit=MAX_RESULTS)
 	else:
-		filters["creation"] = [">=", add_to_date(now_datetime(), hours=-RECENT_HOURS)]
+		recent = {**filters, "creation": [">=", add_to_date(now_datetime(), hours=-RECENT_HOURS)]}
+		rows = frappe.get_all(C2B, filters=recent, fields=fields, order_by="creation desc", limit=MAX_RESULTS)
 
-	rows = frappe.get_all(
-		C2B,
-		filters=filters,
-		or_filters=or_filters,
-		fields=["name", "transid", "full_name", "msisdn", "transamount", "billrefnumber", "posting_date", "posting_time", "creation"],
-		order_by="creation desc",
-		limit=MAX_RESULTS,
+	# Payments a bill already took a share of: the rest is usually for a bill
+	# being paid right now, perhaps at another till, so list them too (for a
+	# search, only when the amount left is what was typed).
+	if not search or amount is not None:
+		seen = {r.name for r in rows}
+		more = [n for n in _shared_payments() if n not in seen]
+		if more:
+			extra = frappe.get_all(C2B, filters={**filters, "name": ["in", more]}, fields=fields)
+			if search:
+				left_now = _used([r.name for r in extra])
+				extra = [r for r in extra if abs(flt(r.transamount) - left_now.get(r.name, 0) - amount) < TOLERANCE]
+			rows += extra
+
+	used = _used([r.name for r in rows])
+	result = []
+	for r in rows:
+		left = flt(flt(r.transamount) - used.get(r.name, 0), 2)
+		if left <= TOLERANCE:
+			continue
+		result.append(
+			{
+				"name": r.name,
+				"code": r.transid,
+				"payer": r.full_name or "",
+				"phone": _mask_phone(r.msisdn),
+				"amount": left,
+				"total": flt(r.transamount),
+				"reference": r.billrefnumber or "",
+				"received": str(r.creation),
+			}
+		)
+	result.sort(key=lambda r: r["received"], reverse=True)
+	return result[:MAX_RESULTS]
+
+
+def _used(names) -> dict:
+	"""How much of each payment bills have already used."""
+	if not names or not frappe.db.table_exists(ALLOCATION):
+		return {}
+	from frappe.query_builder.functions import Sum
+
+	a = frappe.qb.DocType(ALLOCATION)
+	rows = (
+		frappe.qb.from_(a)
+		.select(a.mpesa_payment, Sum(a.amount).as_("used"))
+		.where(a.mpesa_payment.isin(list(names)))
+		.groupby(a.mpesa_payment)
+		.run(as_dict=True)
 	)
-	return [
-		{
-			"name": r.name,
-			"code": r.transid,
-			"payer": r.full_name or "",
-			"phone": _mask_phone(r.msisdn),
-			"amount": flt(r.transamount),
-			"reference": r.billrefnumber or "",
-			"received": str(r.creation),
-		}
-		for r in rows
-	]
+	return {r.mpesa_payment: flt(r.used) for r in rows}
+
+
+def _shared_payments() -> list[str]:
+	"""Payments bills took a share of lately that still have some left."""
+	if not frappe.db.table_exists(ALLOCATION):
+		return []
+	names = frappe.get_all(
+		ALLOCATION,
+		filters={"creation": [">=", add_to_date(now_datetime(), days=-SHARED_DAYS)]},
+		pluck="mpesa_payment",
+		distinct=True,
+	)
+	if not names:
+		return []
+	return frappe.get_all(C2B, filters={"name": ["in", names], "docstatus": 0}, pluck="name")
 
 
 def _as_amount(text):
@@ -274,7 +335,12 @@ def claim_for_invoice(invoice, payments) -> list[dict]:
 	Called from make_invoice before the invoice is saved, in the same
 	transaction: if settling fails, nothing is claimed. M-Pesa rows get their
 	claimed amount and a reference_no (the M-Pesa codes); other rows are left
-	unchanged. Returns the M-Pesa rows."""
+	unchanged. Returns the M-Pesa rows.
+
+	By default every chosen payment is used whole (what is over the bill is
+	handed back as change). A row with ``mpesa_keep_balance`` takes only its
+	amount from the received payments, in the order chosen, and leaves the
+	rest on the last one for another bill."""
 	claimed_rows = []
 	for row in payments:
 		c2b_names = [n for n in (row.get("mpesa_c2b") or []) if n]
@@ -287,22 +353,37 @@ def claim_for_invoice(invoice, payments) -> list[dict]:
 		if mode not in _phone_modes(invoice.pos_profile):
 			frappe.throw(_("{0} is not an M-Pesa mode of payment in this POS Profile.").format(mode))
 
-		codes = []
-		total = 0.0
-		for name in c2b_names:
-			amount, code = _claim_c2b(name, invoice, mode)
-			total += amount
-			codes.append(code)
+		entered = flt(row.get("amount"))
+		keep_balance = bool(row.get("mpesa_keep_balance"))
+
+		# Prompts are for this bill and always used whole.
+		prompt_codes = []
+		prompt_total = 0.0
 		for name in request_names:
 			amount, code = _check_completed_request(name, invoice)
+			prompt_total += amount
+			prompt_codes.append(code)
+
+		codes = []
+		total = prompt_total
+		still_needed = entered - prompt_total
+		for name in c2b_names:
+			if keep_balance:
+				if still_needed <= TOLERANCE:
+					frappe.throw(_("M-Pesa payment {0} is not needed for this bill. Remove it.").format(name))
+				amount, code = _claim_c2b(name, invoice, mode, up_to=still_needed)
+				still_needed -= amount
+			else:
+				amount, code = _claim_c2b(name, invoice, mode)
 			total += amount
 			codes.append(code)
+		codes += prompt_codes
 
-		entered = flt(row.get("amount"))
 		if abs(entered - total) > 0.5:
 			frappe.throw(
 				_("The M-Pesa amount ({0}) does not match the payments chosen ({1}).").format(entered, total)
 			)
+		total = flt(total, 2)
 		# make_invoice appends these rows as they are now: the claimed amount and the M-Pesa codes.
 		row["amount"] = total
 		row["reference_no"] = ", ".join(codes)[:140]
@@ -310,9 +391,16 @@ def claim_for_invoice(invoice, payments) -> list[dict]:
 	return claimed_rows
 
 
-def _claim_c2b(name, invoice, mode):
-	# Lock the row: two tills settling with the same payment at once must not both succeed.
-	current = frappe.db.sql(f"select docstatus, businessshortcode from `tab{C2B}` where name=%s for update", name, as_dict=True)
+def _claim_c2b(name, invoice, mode, up_to=None):
+	"""Use what is left of a received payment, or only ``up_to`` of it.
+
+	Returns the amount used and the M-Pesa code. The payment is marked used
+	(submitted) once nothing is left on it."""
+	# Lock the row: two tills settling with the same payment at once must not
+	# both succeed, nor share out more than it brought.
+	current = frappe.db.sql(
+		f"select docstatus, businessshortcode, transamount from `tab{C2B}` where name=%s for update", name, as_dict=True
+	)
 	if not current:
 		frappe.throw(_("M-Pesa payment {0} was not found.").format(name))
 	if current[0].docstatus != 0:
@@ -320,7 +408,35 @@ def _claim_c2b(name, invoice, mode):
 	if str(current[0].businessshortcode or "") not in _shortcodes(invoice.company):
 		frappe.throw(_("M-Pesa payment {0} was not paid to this business.").format(name))
 
+	received = flt(current[0].transamount)
+	left = flt(received - _used([name]).get(name, 0), 2)
+	if left <= TOLERANCE:
+		frappe.throw(_("M-Pesa payment {0} has already been used.").format(name))
+	take = left if up_to is None else flt(min(left, flt(up_to)), 2)
+
 	c2b = frappe.get_doc(C2B, name)
+	if frappe.db.table_exists(ALLOCATION):
+		use = frappe.get_doc(
+			{
+				"doctype": ALLOCATION,
+				"mpesa_payment": name,
+				"mpesa_code": c2b.transid,
+				"received_amount": received,
+				"pos_invoice": invoice.name,
+				"pos_profile": invoice.pos_profile,
+				"amount": take,
+			}
+		)
+		# A log of what was taken: the bill is the draft being settled right now.
+		use.flags.ignore_links = True
+		use.insert(ignore_permissions=True)
+	elif take < left:
+		frappe.throw(_("Sharing an M-Pesa payment needs the site to be updated (bench migrate)."))
+
+	if left - take > TOLERANCE:
+		# Some left for another bill: stays unused.
+		return take, c2b.transid or name
+
 	c2b.customer = invoice.customer
 	c2b.mode_of_payment = mode
 	c2b.company = c2b.company or invoice.company
@@ -331,7 +447,9 @@ def _claim_c2b(name, invoice, mode):
 	c2b.submit()
 	if frappe.get_meta(C2B).has_field("pos_invoice"):
 		c2b.db_set("pos_invoice", invoice.name, update_modified=False)
-	return flt(c2b.transamount), c2b.transid or name
+	return take, c2b.transid or name
+
+
 
 
 def _check_completed_request(name, invoice):

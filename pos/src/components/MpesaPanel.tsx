@@ -14,6 +14,10 @@ function tooShort(term: string): boolean {
 export interface MpesaSelection {
   received: { name: string; code: string; amount: number }[];
   prompts: { name: string; code: string; amount: number }[];
+  /** When the received payments come to more than the bill: true keeps the
+   *  rest on the payment for another bill, false hands it back as change.
+   *  Unset until the cashier chooses. */
+  keepBalance?: boolean;
 }
 
 export const EMPTY_SELECTION: MpesaSelection = { received: [], prompts: [] };
@@ -101,7 +105,8 @@ const MpesaPanel = ({ posProfile, invoice, remaining, defaultPhone, canPrompt, s
     const received = isPicked(payment.name)
       ? selection.received.filter((p) => p.name !== payment.name)
       : [...selection.received, { name: payment.name, code: payment.code, amount: payment.amount }];
-    onChange({ ...selection, received });
+    // A different set of payments: the cashier chooses again what to do with any excess.
+    onChange({ ...selection, received, keepBalance: undefined });
   };
 
   const removePrompt = (name: string) => onChange({ ...selection, prompts: selection.prompts.filter((p) => p.name !== name) });
@@ -229,6 +234,11 @@ const MpesaPanel = ({ posProfile, invoice, remaining, defaultPhone, canPrompt, s
                       )}
                     >
                       {formatCurrency(payment.amount)}
+                      {payment.total - payment.amount > 0.005 && (
+                        <span className="block text-xs font-normal text-amber-700">
+                          {t('mpesa.left_of', { total: formatCurrency(payment.total) })}
+                        </span>
+                      )}
                     </span>
                   </button>
                 );
@@ -296,7 +306,7 @@ const MpesaPanel = ({ posProfile, invoice, remaining, defaultPhone, canPrompt, s
                 <button
                   type="button"
                   aria-label={t('mpesa.remove')}
-                  onClick={() => (p.prompt ? removePrompt(p.name) : togglePayment({ ...p, payer: '', phone: '', reference: '', received: '' }))}
+                  onClick={() => (p.prompt ? removePrompt(p.name) : togglePayment({ ...p, payer: '', phone: '', reference: '', received: '', total: p.amount }))}
                   className="rounded p-0.5 text-gray-400 hover:text-gray-700"
                 >
                   <X className="h-4 w-4" />

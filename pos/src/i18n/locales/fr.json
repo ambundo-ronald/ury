@@ -464,7 +464,13 @@
     "no_answer": "Pas encore de réponse de M-Pesa. Si le client a payé, vérifiez à nouveau ; sinon envoyez une nouvelle demande.",
     "send_failed": "Impossible d'envoyer la demande M-Pesa.",
     "check_again": "Vérifier à nouveau",
-    "remove": "Retirer"
+    "remove": "Retirer",
+    "left_of": "restant sur {{total}}",
+    "excess_question": "Le client a envoyé {{paid}} par M-Pesa, soit {{extra}} de plus que cette facture. Que faire des {{extra}} ?",
+    "keep_balance": "Garder {{extra}} pour une autre facture",
+    "give_change": "Rendre {{extra}} de monnaie",
+    "keep_balance_hint": "Cette facture ne prend que ce qu'il faut. {{extra}} reste sur ce paiement M-Pesa et apparaît dans la liste pour la prochaine facture, à n'importe quelle caisse.",
+    "give_change_hint": "Rendez {{extra}} de monnaie au client. Le paiement M-Pesa est entièrement utilisé."
   },
   "view": {
     "label": "Affichage",
