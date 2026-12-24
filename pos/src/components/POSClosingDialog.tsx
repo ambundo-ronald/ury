@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Dialog,
   DialogContent,
@@ -29,6 +29,15 @@ import {
   type POSClosingInvoice,
   type ClosingPaymentSummary,
 } from '../lib/pos-closing-api';
+import {
+  explainCloseError,
+  getCloseState,
+  getUnfinishedClose,
+  retryClose,
+  waitForClose,
+  type CloseProblem,
+  type CloseState,
+} from '../lib/close-status';
 
 interface POSClosingDialogProps {
   open: boolean;
@@ -201,6 +210,47 @@ const POSClosingDialog = ({ open, onOpenChange, onClosingSubmitted }: POSClosing
   // Lightweight "Are you sure?" step before the irreversible submit call
   // actually fires (Fix 6).
   const [showConfirm, setShowConfirm] = useState(false);
+  // The close was submitted but ERPNext could not merge the shift's bills:
+  // the shift is still open. Shown instead of the form until it is fixed.
+  const [failedClose, setFailedClose] = useState<{ name: string; problem: CloseProblem } | null>(null);
+  // The background merge is still running after two minutes.
+  const [queuedClose, setQueuedClose] = useState<string | null>(null);
+  // Waiting for the background merge after submit or retry.
+  const [isFinishing, setIsFinishing] = useState(false);
+  const alive = useRef(true);
+
+  useEffect(() => {
+    alive.current = open;
+    return () => {
+      alive.current = false;
+    };
+  }, [open]);
+
+  /** Shows the outcome of a submitted POS Closing Entry. */
+  const settleClose = (state: CloseState) => {
+    setPendingCloseDoc(null);
+    setFailedClose(null);
+    setQueuedClose(null);
+    if (state.status === 'Submitted') {
+      setClosedDoc({ name: state.name, kind: 'main' });
+    } else if (state.status === 'Failed') {
+      setFailedClose({ name: state.name, problem: explainCloseError(state.error_message) });
+    } else if (state.status === 'Queued') {
+      setQueuedClose(state.name);
+    } else {
+      setSubmitError(t('pos_closing.submit_failed'));
+    }
+  };
+
+  /** Waits for the background merge of a submitted close, then shows the outcome. */
+  const followClose = async (name: string) => {
+    setIsFinishing(true);
+    try {
+      settleClose(await waitForClose(name, () => !alive.current));
+    } finally {
+      setIsFinishing(false);
+    }
+  };
 
   const loadClosingDetails = useCallback(async () => {
     if (!posProfile || !user) return;
@@ -224,6 +274,17 @@ const POSClosingDialog = ({ open, onOpenChange, onClosingSubmitted }: POSClosing
         return;
       }
       setOpeningEntry(ownEntry);
+
+      // A close of this shift that failed (or is still running) in the
+      // background: show it instead of letting the cashier start another.
+      setFailedClose(null);
+      setQueuedClose(null);
+      try {
+        const unfinished = await getUnfinishedClose(ownEntry.name);
+        if (unfinished) settleClose(unfinished);
+      } catch (statusError) {
+        console.error('Failed to check for an unfinished close:', statusError);
+      }
 
       // Multi-cashier mode + current user is not the POS Profile's main
       // cashier => this session closes via Sub POS Closing.
@@ -299,7 +360,9 @@ const POSClosingDialog = ({ open, onOpenChange, onClosingSubmitted }: POSClosing
   };
 
   const handleOpenChange = (next: boolean) => {
-    if (isSubmitting) return;
+    // While the bills merge in the background the cashier may walk away: the
+    // close screen picks the outcome up again next time it opens.
+    if (isSubmitting && !isFinishing) return;
     if (!next) {
       // Explicit cancel/dismiss (Fix 3): a create-but-not-submitted draft
       // is intentionally left as-is server-side, but we stop tracking it
@@ -375,9 +438,8 @@ const POSClosingDialog = ({ open, onOpenChange, onClosingSubmitted }: POSClosing
     // draft on retry.
     const kind: 'sub' | 'main' = pendingCloseDoc?.kind ?? (isSubCashier ? 'sub' : 'main');
 
+    let docName = pendingCloseDoc?.name;
     try {
-      let docName = pendingCloseDoc?.name;
-
       if (!docName) {
         if (kind === 'sub') {
           const doc = await createSubPosClosing({
@@ -417,18 +479,67 @@ const POSClosingDialog = ({ open, onOpenChange, onClosingSubmitted }: POSClosing
 
       if (kind === 'sub') {
         await submitSubPosClosing(docName);
+        // Final success -- stop tracking the draft, and offer the shift report.
+        setPendingCloseDoc(null);
+        setClosedDoc({ name: docName, kind });
       } else {
         await submitPosClosingEntry(docName);
+        // Submitted, but the bills may still be merging in the background,
+        // and that can fail: wait for the real outcome.
+        await followClose(docName);
       }
-
-      // Final success -- stop tracking the draft, and offer the shift report.
-      setPendingCloseDoc(null);
-      setClosedDoc({ name: docName, kind });
     } catch (error) {
       console.error('Failed to submit POS closing:', error);
+      // ERPNext keeps a submitted, failed entry even when the error comes
+      // back on the submit call itself (fewer than ten bills).
+      const failedName = kind === 'main' ? docName : undefined;
+      let state: CloseState | null = null;
+      if (failedName) {
+        try {
+          state = await getCloseState(failedName);
+        } catch {
+          state = null;
+        }
+      }
+      if (state && state.docstatus === 1) {
+        settleClose(state);
+      } else {
+        setSubmitError(extractServerErrorMessage(error, t('pos_closing.submit_failed')));
+      }
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  /** Runs the failed close again on the same entry (no new closing entry). */
+  const handleRetryClose = async () => {
+    if (!failedClose) return;
+    setIsSubmitting(true);
+    setSubmitError(null);
+    try {
+      const state = await retryClose(failedClose.name);
+      if (state.status === 'Queued') {
+        setFailedClose(null);
+        await followClose(state.name);
+      } else {
+        settleClose(state);
+      }
+    } catch (error) {
+      console.error('Failed to retry POS close:', error);
       setSubmitError(extractServerErrorMessage(error, t('pos_closing.submit_failed')));
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  /** The background merge was still running: look again. */
+  const handleCheckAgain = async () => {
+    if (!queuedClose) return;
+    setSubmitError(null);
+    try {
+      await followClose(queuedClose);
+    } catch (error) {
+      setSubmitError(extractServerErrorMessage(error, t('pos_closing.submit_failed')));
     }
   };
 
@@ -542,6 +653,43 @@ const POSClosingDialog = ({ open, onOpenChange, onClosingSubmitted }: POSClosing
               <p className="text-lg font-semibold text-gray-900">{t('pos_closing.closed_title')}</p>
               <p className="mt-1 text-sm text-gray-600">{t('pos_closing.closed_message')}</p>
             </div>
+          ) : isFinishing ? (
+            <div className="flex items-center justify-center py-12">
+              <Spinner message={t('pos_closing.finishing')} />
+            </div>
+          ) : failedClose ? (
+            <div className="rounded-lg border-2 border-red-300 bg-red-50 p-5">
+              <p className="text-lg font-bold text-red-700">{t('pos_closing.failed_title')}</p>
+              <p className="mt-1 text-sm text-red-700">{t('pos_closing.failed_intro')}</p>
+              <div className="mt-4 space-y-3">
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">
+                    {t('pos_closing.what_happened')}
+                  </p>
+                  <p className="mt-0.5 text-base font-semibold text-gray-900">{failedClose.problem.title}</p>
+                </div>
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">
+                    {t('pos_closing.how_to_fix')}
+                  </p>
+                  <p className="mt-0.5 text-sm text-gray-800">{failedClose.problem.fix}</p>
+                </div>
+                {failedClose.problem.detail && (
+                  <details className="rounded border border-red-200 bg-white p-2 text-xs text-gray-600">
+                    <summary className="cursor-pointer font-medium">
+                      {t('pos_closing.technical')} ({failedClose.name})
+                    </summary>
+                    <p className="mt-1 whitespace-pre-wrap break-words">{failedClose.problem.detail}</p>
+                  </details>
+                )}
+              </div>
+            </div>
+          ) : queuedClose ? (
+            <div className="rounded-lg border-2 border-amber-300 bg-amber-50 p-5">
+              <p className="text-lg font-bold text-amber-800">{t('pos_closing.still_queued_title')}</p>
+              <p className="mt-1 text-sm text-amber-800">{t('pos_closing.still_queued_message')}</p>
+              <p className="mt-2 text-xs text-gray-500">{queuedClose}</p>
+            </div>
           ) : isLoading ? (
             <div className="flex items-center justify-center py-12">
               <Spinner message={t('pos_closing.loading')} />
@@ -609,6 +757,21 @@ const POSClosingDialog = ({ open, onOpenChange, onClosingSubmitted }: POSClosing
               {t('pos_closing.print_report')}
             </Button>
             <Button onClick={finishAfterClose}>{t('pos_closing.done')}</Button>
+          </DialogFooter>
+        ) : failedClose || queuedClose || isFinishing ? (
+          <DialogFooter>
+            <Button variant="outline" onClick={() => handleOpenChange(false)} disabled={isSubmitting && !isFinishing}>
+              {t('pos_closing.keep_working')}
+            </Button>
+            {failedClose ? (
+              <Button onClick={handleRetryClose} disabled={isSubmitting || isFinishing}>
+                {isSubmitting ? t('pos_closing.retrying') : t('pos_closing.try_again')}
+              </Button>
+            ) : (
+              <Button onClick={handleCheckAgain} disabled={isFinishing}>
+                {t('pos_closing.check_again')}
+              </Button>
+            )}
           </DialogFooter>
         ) : (
         <DialogFooter>
