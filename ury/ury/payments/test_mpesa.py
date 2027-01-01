@@ -250,6 +250,32 @@ class TestMpesaAtThePos(FrappeTestCase):
 				self._bill("A"), [{"mode_of_payment": MPESA, "amount": 500, "mpesa_c2b": [first, second], "mpesa_keep_balance": True}]
 			)
 
+	# Giving M-Pesa back when a bill's payment is corrected
+
+	def test_a_corrected_bill_gives_its_share_back(self):
+		paid = self._received(500, "TKS500")
+		mpesa.claim_for_invoice(self._bill("A"), [{"mode_of_payment": MPESA, "amount": 200, "mpesa_c2b": [paid], "mpesa_keep_balance": True}])
+		mpesa.claim_for_invoice(self._bill("B"), [{"mode_of_payment": MPESA, "amount": 300, "mpesa_c2b": [paid]}])
+		self.assertEqual(frappe.db.get_value("Mpesa C2B Payment Register", paid, "docstatus"), 1)
+
+		released = mpesa.release_for_invoice(self._bill("B"))
+		self.assertEqual(released, [{"code": "TKS500", "amount": 300}])
+		self.assertEqual(frappe.db.get_value("Mpesa C2B Payment Register", paid, ["docstatus", "pos_invoice"]), (0, None))
+		# Bill A's share still counts: 300 is back, not 500.
+		self.assertEqual(self._left(paid), (300, 500))
+
+	def test_a_payment_used_before_shares_were_recorded_comes_back_whole(self):
+		paid = self._received(700, "TKOLD700")
+		doc = frappe.get_doc("Mpesa C2B Payment Register", paid)
+		doc.submit()
+		doc.db_set("pos_invoice", "OLD-BILL")
+		released = mpesa.release_for_invoice(self._bill("OLD-BILL"))
+		self.assertEqual(released, [{"code": "TKOLD700", "amount": 700}])
+		self.assertEqual(self._left(paid), (700, 700))
+
+	def test_a_bill_without_m_pesa_releases_nothing(self):
+		self.assertEqual(mpesa.release_for_invoice(self._bill("CASH-ONLY")), [])
+
 	def _express(self, status, amount=650, reference=None, code="TKS77"):
 		return frappe.get_doc(
 			{
