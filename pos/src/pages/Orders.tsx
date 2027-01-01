@@ -104,6 +104,25 @@ export default function Orders() {
   const [compLoading, setCompLoading] = React.useState(false);
   const [editLoading, setEditLoading] = React.useState(false);
   const [showPaymentDialog, setShowPaymentDialog] = React.useState(false);
+  // Correcting how a paid bill was paid (wrong method picked): what it was paid with and its total.
+  const [correction, setCorrection] = React.useState<{ current: string; total: number } | null>(null);
+  const [correctionLoading, setCorrectionLoading] = React.useState(false);
+
+  async function openCorrection() {
+    if (!selectedOrder) return;
+    setCorrectionLoading(true);
+    try {
+      const res = await call.get<{ message: { description: string; total: number } }>(
+        'ury.ury.payment_correction.get_correction',
+        { invoice: selectedOrder.name }
+      );
+      setCorrection({ current: res.message.description, total: res.message.total });
+    } catch (err) {
+      showToast.error(parseFrappeError(err, t('correct_payment.failed')));
+    } finally {
+      setCorrectionLoading(false);
+    }
+  }
   const [showSplitDialog, setShowSplitDialog] = React.useState(false);
   const [showMergeDialog, setShowMergeDialog] = React.useState(false);
   const [orderActionsMenuOpen, setOrderActionsMenuOpen] = React.useState(false);
@@ -925,6 +944,12 @@ export default function Orders() {
                     {t('order.payment')}
                   </Button>
                 )}
+                {/* Correct payment: a paid bill recorded with the wrong method, while its shift is open */}
+                {isPaidOrder(selectedOrder) && selectedOrder.status !== 'Consolidated' && canSettlePayment(posStore.posProfile) && (
+                  <Button variant="outline" className="flex-1" onClick={openCorrection} disabled={correctionLoading}>
+                    {correctionLoading ? t('common.loading') : t('correct_payment.button')}
+                  </Button>
+                )}
                 {/* Total */}
                 <span className="ms-auto text-xl font-bold text-gray-900 whitespace-nowrap">
                   {isMergedBill(selectedOrder) ? (
@@ -958,6 +983,24 @@ export default function Orders() {
           discountPercentage={selectedOrder.additional_discount_percentage}
           discountAmount={selectedOrder.discount_amount}
           customerPhone={selectedOrder.mobile_number}
+        />
+      )}
+      {correction && selectedOrder && (
+        <PaymentDialog
+          onClose={() => setCorrection(null)}
+          grandTotal={correction.total}
+          roundedTotal={correction.total}
+          invoice={selectedOrder.name}
+          customer={selectedOrder.customer}
+          posProfile={posStore.posProfile?.name || ''}
+          table={selectedOrder.restaurant_table || null}
+          tableLabel={getOrderTableLabel(selectedOrder)}
+          cashier={posStore.posProfile?.cashier || ''}
+          owner={posStore.posProfile?.cashier || ''}
+          fetchOrders={fetchOrders}
+          clearSelectedOrder={clearSelectedOrder}
+          customerPhone={selectedOrder.mobile_number}
+          correction={{ current: correction.current }}
         />
       )}
       {selectedOrder && (

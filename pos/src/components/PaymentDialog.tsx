@@ -3,7 +3,8 @@ import { X, Percent, Coins, Smartphone, Check } from 'lucide-react';
 import { usePOSStore } from '../store/pos-store';
 import { printOrder } from '../lib/print';
 import { formatCurrency, call, parseFrappeError } from '@ury/core';
-import { Button, Input, Dialog, DialogContent, showToast } from '@ury/ui';
+import { Button, Input, Dialog, DialogContent, Textarea, showToast } from '@ury/ui';
+import { useManagerApproval } from './ManagerApproval';
 import { DEFAULT_PAYMENT_MODE } from '../data/order-types';
 import { t } from '../i18n';
 import { getMpesaConfig, type MpesaConfig } from '../lib/mpesa-api';
@@ -30,6 +31,9 @@ interface PaymentDialogProps {
   discountAmount?: number;
   /** The customer's mobile number, to suggest for an M-Pesa prompt. */
   customerPhone?: string;
+  /** Correcting how an already paid bill was paid (ury/ury/payment_correction.py)
+   *  instead of taking payment: `current` says what it was paid with. */
+  correction?: { current: string };
 }
 
 const PaymentDialog: React.FC<PaymentDialogProps> = ({
@@ -47,8 +51,11 @@ const PaymentDialog: React.FC<PaymentDialogProps> = ({
   clearSelectedOrder,
   discountPercentage,
   discountAmount,
-  customerPhone
+  customerPhone,
+  correction
 }) => {
+  const { withApproval } = useManagerApproval();
+  const [correctionReason, setCorrectionReason] = useState('');
   const { paymentModes, fetchPaymentModes, posProfile: storePosProfile } = usePOSStore();
   const [isProcessing, setIsProcessing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -221,7 +228,36 @@ const PaymentDialog: React.FC<PaymentDialogProps> = ({
     });
   };
 
+  /** Saves the corrected payment lines of a paid bill (reason, and a manager's PIN below manager). */
+  const handleCorrection = async () => {
+    setIsProcessing(true);
+    setError(null);
+    try {
+      const done = await withApproval(
+        (approval) =>
+          call.post<{ message: { before: string; after: string } }>('ury.ury.payment_correction.correct_payment', {
+            invoice,
+            payments,
+            reason: correctionReason,
+            approval_pin: approval?.pin,
+          }),
+        { title: t('correct_payment.approval_title') }
+      );
+      if (done === undefined) return;
+      showToast.success(t('correct_payment.done', { after: done.message.after }));
+      onClose();
+      clearSelectedOrder();
+      await fetchOrders();
+    } catch (err) {
+      console.error('Payment correction failed:', err);
+      setError(parseFrappeError(err, t('correct_payment.failed')));
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
   const handlePayment = async () => {
+    if (correction) return handleCorrection();
     setIsProcessing(true);
     setError(null);
     try {
@@ -264,7 +300,9 @@ const PaymentDialog: React.FC<PaymentDialogProps> = ({
         {/* Left Column - Discount and Payment Mode */}
         <div className="md:w-1/2 p-6 border-b md:border-b-0 md:border-r border-gray-200 overflow-y-auto">
           <div className="flex justify-between items-center mb-6">
-            <h2 className="text-2xl font-bold text-gray-900">{t('payment.title')}</h2>
+            <h2 className="text-2xl font-bold text-gray-900">
+              {correction ? t('correct_payment.title', { invoice }) : t('payment.title')}
+            </h2>
             <Button
               onClick={onClose}
               variant="ghost"
@@ -275,8 +313,24 @@ const PaymentDialog: React.FC<PaymentDialogProps> = ({
             </Button>
           </div>
 
-          {/* Discount Section (conditional) */}
-          {storePosProfile?.enable_discount === 1 && (
+          {correction && (
+            <div className="mb-6 space-y-3">
+              <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+                <p className="font-medium">{t('correct_payment.recorded_now', { current: correction.current })}</p>
+                <p className="mt-1 text-xs">{t('correct_payment.hint')}</p>
+              </div>
+              <Textarea
+                value={correctionReason}
+                onChange={(e) => setCorrectionReason(e.target.value)}
+                placeholder={t('correct_payment.reason_placeholder')}
+                rows={2}
+                disabled={isProcessing}
+              />
+            </div>
+          )}
+
+          {/* Discount Section (conditional): not when correcting a paid bill */}
+          {!correction && storePosProfile?.enable_discount === 1 && (
             <div className="space-y-4 mb-6">
               <h3 className="text-lg font-semibold flex items-center gap-2">
                 <Percent className="w-5 h-5" />
@@ -385,7 +439,8 @@ const PaymentDialog: React.FC<PaymentDialogProps> = ({
                         invoice={invoice}
                         remaining={mpesaRemaining(id)}
                         defaultPhone={customerPhone}
-                        canPrompt={Boolean(mpesa?.stk)}
+                        // A prompt is for an unpaid bill.
+                        canPrompt={Boolean(mpesa?.stk) && !correction}
                         selection={mpesaSelections[id] || EMPTY_SELECTION}
                         onChange={(selection) => handleMpesaChange(id, selection)}
                         disabled={isProcessing}
@@ -471,11 +526,15 @@ const PaymentDialog: React.FC<PaymentDialogProps> = ({
           {/* Payment Button */}
           <Button
             onClick={handlePayment}
-            disabled={isProcessing || payments.length === 0 || isShort || mpesaChoicePending}
+            disabled={isProcessing || payments.length === 0 || isShort || mpesaChoicePending || (!!correction && !correctionReason.trim())}
             variant={isProcessing || payments.length === 0 || isShort ? "secondary" : "default"}
             className="w-full"
           >
-            {isProcessing ? t('payment.processing') : t('payment.pay_button', { amount: formatCurrency(paymentsTotal > 0 ? paymentsTotal : finalTotal) })}
+            {isProcessing
+              ? t('payment.processing')
+              : correction
+                ? t('correct_payment.save')
+                : t('payment.pay_button', { amount: formatCurrency(paymentsTotal > 0 ? paymentsTotal : finalTotal) })}
           </Button>
         </div>
       </DialogContent>

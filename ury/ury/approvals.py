@@ -21,6 +21,7 @@ from ury.ury.station import pin as pin_rules
 CANCEL_ORDER = "Cancel Order"
 REMOVE_SENT_ITEMS = "Remove Sent Items"
 COMPLIMENTARY = "Complimentary"
+CORRECT_PAYMENT = "Correct Payment"
 
 MAX_WRONG_PINS = 5
 LOCK_MINUTES = 5

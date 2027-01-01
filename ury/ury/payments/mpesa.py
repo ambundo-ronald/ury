@@ -464,3 +464,55 @@ def _check_completed_request(name, invoice):
 	if request.status != "Completed":
 		frappe.throw(_("M-Pesa request {0} has not been paid.").format(name))
 	return flt(request.amount), request.transaction_id or name
+
+
+def release_for_invoice(invoice) -> list[dict]:
+	"""Give back the received M-Pesa payments this bill used, e.g. when its
+	payment is corrected: each share is removed and the payment shows in the
+	list again with that amount left.
+
+	A payment URY marked used has no Payment Entry (see _claim_c2b), so
+	marking it unused again undoes nothing but URY's own claim. One with a
+	Payment Entry was settled in the Desk and is left for a manager."""
+	if not frappe.db.table_exists(ALLOCATION):
+		return []
+	uses = frappe.get_all(
+		ALLOCATION, filters={"pos_invoice": invoice.name}, fields=["name", "mpesa_payment", "mpesa_code", "amount"]
+	)
+	meta = frappe.get_meta(C2B)
+	entry_column = "payment_entry" if meta.has_field("payment_entry") else "null as payment_entry"
+	released = []
+	for use in uses:
+		# Lock the payment while its share is given back.
+		current = frappe.db.sql(
+			f"select docstatus, {entry_column} from `tab{C2B}` where name=%s for update", use.mpesa_payment, as_dict=True
+		)
+		if current and current[0].payment_entry:
+			frappe.throw(
+				_("M-Pesa payment {0} was settled with Payment Entry {1}; a manager must sort it out in the Desk.").format(
+					use.mpesa_code or use.mpesa_payment, current[0].payment_entry
+				)
+			)
+		frappe.delete_doc(ALLOCATION, use.name, ignore_permissions=True, force=True)
+		if current and current[0].docstatus == 1:
+			updates = {"docstatus": 0}
+			if meta.has_field("pos_invoice"):
+				updates["pos_invoice"] = None
+			frappe.db.set_value(C2B, use.mpesa_payment, updates, update_modified=False)
+		released.append({"code": use.mpesa_code, "amount": flt(use.amount)})
+
+	# Paid before shares were recorded: the whole payment was this bill's.
+	if meta.has_field("pos_invoice"):
+		for old in frappe.get_all(
+			C2B, filters={"pos_invoice": invoice.name, "docstatus": 1}, fields=["name", "transid", "transamount"]
+		):
+			if frappe.db.exists(ALLOCATION, {"mpesa_payment": old.name}):
+				continue
+			entry = frappe.db.sql(
+				f"select {entry_column} from `tab{C2B}` where name=%s for update", old.name, as_dict=True
+			)
+			if entry and entry[0].payment_entry:
+				continue
+			frappe.db.set_value(C2B, old.name, {"docstatus": 0, "pos_invoice": None}, update_modified=False)
+			released.append({"code": old.transid, "amount": flt(old.transamount)})
+	return released
